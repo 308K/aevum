@@ -61,6 +61,12 @@ describe('非公历纪元（era）本地化', () => {
   it('hebrew 闰年亚达月', () => {
     expect(formatEventDate('2027-03-10', 'hebrew', 'zh-CN')).toBe('希伯来历5787年7月1日');
   });
+  it('dangi 年份不丢（relatedYear 部件须保留，防引擎差异回归）', () => {
+    // dangi 是循环纪年历法：Intl 输出 relatedYear + yearName 部件（无 year/era 部件），
+    // 通用格式化分支靠 join 保留 relatedYear。若引擎/ICU 数据变更导致年份丢失，此处报警。
+    expect(formatEventDate('2026-01-15', 'dangi', 'zh-CN')).toMatch(/\d{4}/);
+    expect(formatEventDate('2026-01-15', 'dangi', 'en-US')).toMatch(/\d{4}/);
+  });
   it('islamic-umalqura 年份键', () => {
     expect(keysFromGregorian(new Date(2026, 6, 31), 'islamic-umalqura').yearKey).toBe('islamic-umalqura|1448');
   });

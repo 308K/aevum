@@ -147,9 +147,6 @@ export class EventCard extends LitElement {
       flex: none;
       text-align: right;
     }
-    time-display::part(wrapper) {
-      justify-content: flex-end;
-    }
   `;
 
   @property({ attribute: false }) event!: AevumEvent;
