@@ -3,6 +3,7 @@
  */
 import { DEFAULT_SETTINGS, migrateCalendarId, type AevumSettings, defaultDayOverflow, defaultLeapMonthStrategy } from '../types.js';
 import { CALENDAR_IDS } from '../utils/calendar.js';
+import { safePersist } from '../utils/storage.js';
 
 const STORAGE_KEY = 'aevum.settings.v1';
 
@@ -67,18 +68,23 @@ function load(): AevumSettings {
   };
 }
 
-function persist() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+function persist(): boolean {
+  return safePersist(STORAGE_KEY, JSON.stringify(settings));
 }
 
 export function getSettings(): AevumSettings {
   return settings;
 }
 
-export function updateSettings(patch: Partial<AevumSettings>): void {
+export function updateSettings(patch: Partial<AevumSettings>): boolean {
+  const before = settings;
   settings = { ...settings, ...patch };
-  persist();
+  if (!persist()) {
+    settings = before;
+    return false;
+  }
   listeners.forEach((fn) => fn(settings));
+  return true;
 }
 
 export function onSettingsChange(fn: Listener): () => void {

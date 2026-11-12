@@ -1,16 +1,21 @@
 /**
  * 事件卡片（Material 3 Card）：名称、历法日期、标签、多粒度倒计时
+ *
+ * 无障碍：宿主即交互控件，role/aria-label 由 ElementInternals 提供（不再手工写 ARIA 属性），
+ * 焦点落在宿主上，读屏名称随跨日刷新而更新。
  */
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { AevumEvent, Recurrence } from '../types.js';
 import { formatEventDate, weekdaySuffix } from '../utils/calendar.js';
-import { effectiveEvent, parseBoundary, computeDiff } from '../utils/time-calc.js';
+import { effectiveEvent, parseBoundary, computeDiff, logicalDaySerial } from '../utils/time-calc.js';
 import { statusLabel } from '../utils/format.js';
 import { getSettings } from '../store/settings.js';
 import { resolveEventTags, tagDisplay } from '../store/tags.js';
 import { getLocale, onLocaleChange, t, formatNumber } from '../i18n.js';
 import { icon } from '../icons.js';
+import { onTick } from '../tick.js';
+import { bgImageStyle, isSafeBgImage } from '../utils/bg-image.js';
 import './time-display.js';
 
 const REC_I18N_KEYS: Record<Recurrence, 'fieldRecurNone' | 'recurWeekly' | 'recurMonthly' | 'recurYearly'> = {
@@ -19,6 +24,8 @@ const REC_I18N_KEYS: Record<Recurrence, 'fieldRecurNone' | 'recurWeekly' | 'recu
   monthly: 'recurMonthly',
   yearly: 'recurYearly',
 };
+
+type A11yInternals = ElementInternals & { role?: string | null; ariaLabel?: string | null };
 
 @customElement('event-card')
 export class EventCard extends LitElement {
@@ -49,7 +56,8 @@ export class EventCard extends LitElement {
     .card:active {
       transform: translateY(0);
     }
-    .card:focus-visible {
+    /* 焦点在宿主上，描边画在内部卡片上 */
+    :host(:focus-visible) .card {
       outline: 2px solid var(--md-sys-color-primary);
       outline-offset: 2px;
     }
@@ -151,25 +159,48 @@ export class EventCard extends LitElement {
 
   @property({ attribute: false }) event!: AevumEvent;
 
+  private internals?: A11yInternals;
+  private ariaName = '';
   private unsubLocale?: () => void;
+  private unsubDay?: () => void;
 
   connectedCallback() {
     super.connectedCallback();
+    // ElementInternals 让组件自带默认语义，消费者仍可用 light DOM 属性覆盖
+    this.internals ??= this.attachInternals?.() as A11yInternals | undefined;
+    if (this.internals && 'role' in this.internals) this.internals.role = 'button';
+    else this.setAttribute('role', 'button');
+    if (!this.hasAttribute('tabindex')) this.tabIndex = 0;
+    this.addEventListener('click', this.onActivate);
+    this.addEventListener('keydown', this.onActivate);
     this.unsubLocale = onLocaleChange(() => this.requestUpdate());
+    // 跨逻辑日重渲染：卡片读屏名称里的天数/「今天」状态不能停留在昨天
+    this.unsubDay = onTick(() => this.requestUpdate(), {
+      serialOf: (now) => logicalDaySerial(now, parseBoundary(getSettings().dayBoundary)),
+    });
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this.removeEventListener('click', this.onActivate);
+    this.removeEventListener('keydown', this.onActivate);
     this.unsubLocale?.();
+    this.unsubDay?.();
   }
 
-  private onActivate(e: Event) {
+  protected updated(changed: PropertyValues) {
+    super.updated(changed);
+    if (this.internals && 'ariaLabel' in this.internals) this.internals.ariaLabel = this.ariaName;
+    else this.setAttribute('aria-label', this.ariaName);
+  }
+
+  private onActivate = (e: Event) => {
     if (e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
     this.dispatchEvent(
       new CustomEvent('card-open', { detail: { id: this.event.id }, bubbles: true, composed: true })
     );
-  }
+  };
 
   private tagStyle(color: string): string {
     // 标签色 → 柔和容器色 + 深色文字（OKLCH 混合，亮暗皆宜）
@@ -178,7 +209,7 @@ export class EventCard extends LitElement {
 
   /**
    * 合成完整的可访问名称：名称 + 目标日期 + 状态与天数。
-   * role="button" 上的 aria-label 会屏蔽全部子节点内容，
+   * role=button 的 aria-label 会屏蔽全部子节点内容，
    * 必须拼装完整描述，否则读屏用户无法获知倒数天数（WCAG 4.1.2）。
    */
   private accessibleName(dateLine: string): string {
@@ -210,17 +241,11 @@ export class EventCard extends LitElement {
     ]
       .filter(Boolean)
       .join(' ');
+    this.ariaName = this.accessibleName(dateLine);
     return html`
-      <div
-        class="card"
-        role="button"
-        tabindex="0"
-        aria-label=${this.accessibleName(dateLine)}
-        @click=${this.onActivate}
-        @keydown=${this.onActivate}
-      >
-        ${ev.bgImage
-          ? html`<div class="bg" style="background-image: url('${ev.bgImage}')"></div>
+      <div class="card">
+        ${isSafeBgImage(ev.bgImage)
+          ? html`<div class="bg" style=${bgImageStyle(ev.bgImage)}></div>
               <div class="scrim"></div>`
           : null}
         <div class="inner">

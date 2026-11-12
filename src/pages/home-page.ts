@@ -29,8 +29,19 @@ export class HomePage extends LitElement {
       padding: 2px 2px 12px;
       scrollbar-width: none;
     }
-    .filterbar::-webkit-scrollbar {
-      display: none;
+    /* 标准属性已支持时不再叠加 WebKit 伪元素，避免两套规则互相冲突 */
+    @supports not (scrollbar-width: none) {
+      .filterbar::-webkit-scrollbar {
+        display: none;
+      }
+    }
+    /* 仅对第 5 张之后的卡片延迟渲染；必须配 contain-intrinsic-size，否则滚动条跳动。
+       渐进增强：不支持 content-visibility 的浏览器按原样渲染全部卡片。 */
+    @supports (content-visibility: auto) {
+      .list > event-card:nth-child(n + 5) {
+        content-visibility: auto;
+        contain-intrinsic-size: auto none auto 140px;
+      }
     }
     .fchip {
       flex: none;

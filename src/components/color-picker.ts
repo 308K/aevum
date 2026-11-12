@@ -1,5 +1,7 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
+import { t } from '../i18n.js';
+import { markOverlayOpen, markOverlayClosed } from '../utils/keyboard.js';
 
 interface HSV {
   h: number; // 0..360
@@ -112,6 +114,10 @@ export class ColorPicker extends LitElement {
     }
     .panel {
       position: fixed;
+      /* popover 进入 top layer 后 UA 默认 inset:0 / margin:auto，
+         必须显式清掉，否则 computePos() 写入的 left/top 不生效 */
+      inset: auto;
+      margin: 0;
       z-index: 9999;
       width: 264px;
       padding: 14px;
@@ -245,18 +251,38 @@ export class ColorPicker extends LitElement {
     else this.openPanel();
   }
 
+  /** 原生 popover 提供 top layer、light dismiss 与 Esc；不支持时回退到手写 Esc 监听 */
+  private get supportsPopover(): boolean {
+    return typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype;
+  }
+
   private openPanel() {
     this.hsv = hexToHsv(this.value);
     this.computePos();
     this.open = true;
+    // 供应用级 Esc 在 composedPath 中识别（焦点可能仍在触发按钮上）
+    this.setAttribute('overlay-open', '');
+    markOverlayOpen();
     window.addEventListener('scroll', this.winHandler, true);
     window.addEventListener('resize', this.winHandler);
-    window.addEventListener('keydown', this.onKey);
+    if (!this.supportsPopover) window.addEventListener('keydown', this.onKey);
+    void this.updateComplete.then(() => {
+      const panel = this.shadowRoot?.querySelector<HTMLElement>('.panel');
+      if (panel && this.open && typeof panel.showPopover === 'function' && !panel.matches(':popover-open')) {
+        panel.showPopover();
+      }
+    });
   }
 
   private close() {
     if (!this.open) return;
+    const panel = this.shadowRoot?.querySelector<HTMLElement>('.panel');
+    if (panel && this.supportsPopover && panel.matches(':popover-open') && typeof panel.hidePopover === 'function') {
+      panel.hidePopover();
+    }
     this.open = false;
+    this.removeAttribute('overlay-open');
+    markOverlayClosed();
     this.dragging = '';
     window.removeEventListener('pointermove', this.onWinMove);
     window.removeEventListener('pointerup', this.onWinUp);
@@ -264,6 +290,13 @@ export class ColorPicker extends LitElement {
     window.removeEventListener('resize', this.winHandler);
     window.removeEventListener('keydown', this.onKey);
   }
+
+  /** popover 被 Esc / 点击外部原生关闭时同步组件状态 */
+  private onPopoverToggle = (e: Event) => {
+    const el = e.currentTarget as HTMLElement;
+    if (el.matches(':popover-open')) return;
+    if (this.open) this.close();
+  };
 
   private onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -348,7 +381,7 @@ export class ColorPicker extends LitElement {
         class="trigger"
         type="button"
         style=${`--cp-color:${this.value}`}
-        aria-label="choose color"
+        aria-label=${t('colorPickerTrigger')}
         aria-haspopup="dialog"
         aria-expanded=${this.open ? 'true' : 'false'}
         @click=${this.toggle}
@@ -356,7 +389,14 @@ export class ColorPicker extends LitElement {
       ${this.open
         ? html`
             <div class="backdrop" @click=${this.close}></div>
-            <div class="panel" style=${this.popStyle} role="dialog" aria-label="color picker">
+            <div
+              class="panel"
+              popover="auto"
+              @toggle=${this.onPopoverToggle}
+              style=${this.popStyle}
+              role="dialog"
+              aria-label=${t('colorPickerDialog')}
+            >
               <div
                 class="sv"
                 @pointerdown=${this.onSvDown}
@@ -379,7 +419,7 @@ export class ColorPicker extends LitElement {
                   @input=${this.onHexInput}
                   maxlength="6"
                   spellcheck="false"
-                  aria-label="hex color"
+                  aria-label=${t('colorPickerHex')}
                 />
               </div>
               <div class="palette">

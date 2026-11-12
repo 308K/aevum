@@ -308,4 +308,14 @@ export const enUS: LocaleDict = {
   toastUpdateFound: 'Update available',
   toastUpdateFailed: 'Could not check for updates. Check your connection.',
   toastUpdating: 'Updating to the new version…',
+
+  // Boot skeleton, page titles, storage and color picker
+  bootLoading: 'Preparing…',
+  titleHome: 'Aevum·Countdown Days',
+  titlePage: '{page}·{app}',
+  toastStorageFull: 'Not enough local storage; this change was not saved',
+  toastImportTooLarge: 'This backup is too large for browser storage',
+  colorPickerTrigger: 'Choose color',
+  colorPickerDialog: 'Color picker',
+  colorPickerHex: 'Hex color value',
 };

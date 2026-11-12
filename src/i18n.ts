@@ -36,9 +36,11 @@ export function getLocale(): Locale {
 /** 应用语言偏好（system 时跟随浏览器） */
 export function applyLocalePref(pref: LocalePref): void {
   const next = detectLocale(pref);
+  // lang 必须无条件同步：首次解析结果与 index.html 的静态 lang 可能不同
+  // （英文系统下界面是 en-US，而 HTML 仍写着 zh-CN）
+  document.documentElement.lang = next;
   if (next !== currentLocale) {
     currentLocale = next;
-    document.documentElement.lang = next;
     listeners.forEach((fn) => fn());
   }
 }

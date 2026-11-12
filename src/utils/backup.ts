@@ -2,6 +2,7 @@
  * 数据备份：导入 / 导出
  * - 导出：全部事件（含事件级背景图）+ 设置为 JSON 文件下载
  * - 导入：严格校验并逐条清洗，覆盖当前事件；设置仅合并已知键
+ * - 背景图只接受 base64 位图 data URL，避免外部数据注入 CSS
  */
 import type { AevumEvent, AevumSettings, CalendarId, Granularity, Recurrence } from '../types.js';
 import { DEFAULT_SETTINGS } from '../types.js';
@@ -11,9 +12,13 @@ import { getSettings, updateSettings } from '../store/settings.js';
 import { CALENDAR_IDS } from './calendar.js';
 import { Temporal } from './temporal.js';
 import { migrateCalendarId } from '../types.js';
+import { sanitizeBgImage } from './bg-image.js';
 
 const GRANULARITIES: Granularity[] = ['day', 'dhms', 'ymd', 'ywd', 'wd'];
 const RECURRENCES: Recurrence[] = ['none', 'weekly', 'monthly', 'yearly'];
+
+/** localStorage 常见配额约 5MB 字符，导入前留足余量做总大小预检 */
+export const MAX_BACKUP_CHARS = 4_500_000;
 
 /** 触发浏览器下载 */
 export function downloadBlob(blob: Blob, filename: string): void {
@@ -72,11 +77,6 @@ function sanitizeEvent(raw: unknown): AevumEvent | null {
     : 'none';
   const tags = normalizeEventTags(r.tags).slice(0, 8);
 
-  const bgImage =
-    typeof r.bgImage === 'string' && r.bgImage.startsWith('data:image/') && r.bgImage.length < 4_500_000
-      ? r.bgImage
-      : undefined;
-
   return {
     id: typeof r.id === 'string' && r.id ? r.id : `ev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
     name: name.slice(0, 80),
@@ -87,7 +87,7 @@ function sanitizeEvent(raw: unknown): AevumEvent | null {
     granularity,
     tags,
     pinned: Boolean(r.pinned),
-    bgImage,
+    bgImage: sanitizeBgImage(r.bgImage),
     createdAt: typeof r.createdAt === 'number' ? r.createdAt : Date.now(),
   };
 }
@@ -114,10 +114,12 @@ function pickKnownSettings(raw: unknown): Partial<AevumSettings> {
 /**
  * 导入备份文件：覆盖全部事件，合并已知设置键。
  * @returns 导入的事件数量
- * @throws 文件无法解析或格式无效
+ * @throws 'invalid-json' / 'invalid-shape' / 'too-large' / 'storage-full'
  */
 export async function importBackup(file: File): Promise<number> {
   const text = await file.text();
+  // 预检整体体积：多张背景图叠加时可能直接撑爆 localStorage
+  if (text.length > MAX_BACKUP_CHARS) throw new Error('too-large');
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -157,10 +159,10 @@ export async function importBackup(file: File): Promise<number> {
         color: o.color,
         ...(o.preset ? { preset: true } : {}),
       }));
-    replaceTags(valid);
+    if (!replaceTags(valid)) throw new Error('storage-full');
   }
 
-  replaceAllEvents([...dedup.values()]);
+  if (!replaceAllEvents([...dedup.values()])) throw new Error('storage-full');
 
   if (root) {
     const settingsPatch = pickKnownSettings(root.settings);

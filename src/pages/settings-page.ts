@@ -52,6 +52,7 @@ import { onLocaleChange, t } from '../i18n.js';
 import { COMMIT_ID } from '../version.js';
 import { CALENDAR_IDS } from '../utils/calendar.js';
 import { exportBackup, importBackup } from '../utils/backup.js';
+import { isImeConfirmingEnter, markOverlayOpen, markOverlayClosed } from '../utils/keyboard.js';
 import { icon } from '../icons.js';
 import { toast, toastError } from '../components/app-snackbar.js';
 import { UPDATE_STATUS_KEYS, type UpdateStatus } from '../utils/update-state.js';
@@ -446,6 +447,8 @@ export class SettingsPage extends LitElement {
   private requestDeleteTag(id: string) {
     this.pendingDeleteId = id;
     this.tagDeleteDialog.show();
+    markOverlayOpen();
+    this.setAttribute('overlay-open', '');
   }
 
   private confirmDeleteTag() {
@@ -508,6 +511,8 @@ export class SettingsPage extends LitElement {
   private requestDeleteTheme(id: string) {
     this.pendingDeleteThemeId = id;
     this.themeDeleteDialog.show();
+    markOverlayOpen();
+    this.setAttribute('overlay-open', '');
   }
 
   private confirmDeleteTheme() {
@@ -539,8 +544,11 @@ export class SettingsPage extends LitElement {
     try {
       const count = await importBackup(file);
       toast(t('toastImported', { count }));
-    } catch {
-      toastError(t('toastImportFailed'));
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : '';
+      if (reason === 'too-large') toastError(t('toastImportTooLarge'));
+      else if (reason === 'storage-full') toastError(t('toastStorageFull'));
+      else toastError(t('toastImportFailed'));
     }
   }
 
@@ -736,6 +744,7 @@ export class SettingsPage extends LitElement {
                 @keydown=${(e: KeyboardEvent) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();
+                    if (isImeConfirmingEnter(e)) return;
                     this.addCustomTheme();
                   }
                 }}
@@ -919,6 +928,7 @@ export class SettingsPage extends LitElement {
                 @keydown=${(e: KeyboardEvent) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();
+                    if (isImeConfirmingEnter(e)) return;
                     this.createTag();
                   }
                 }}
@@ -952,7 +962,7 @@ export class SettingsPage extends LitElement {
         </div>
       </div>
 
-      <md-dialog id="tagDeleteDialog">
+      <md-dialog id="tagDeleteDialog" @closed=${() => { this.removeAttribute('overlay-open'); markOverlayClosed(); }}>
         <div slot="headline">${t('tagDeleteConfirmTitle')}</div>
         <div slot="content">
           ${(() => {
@@ -968,7 +978,7 @@ export class SettingsPage extends LitElement {
         </div>
       </md-dialog>
 
-      <md-dialog id="themeDeleteDialog">
+      <md-dialog id="themeDeleteDialog" @closed=${() => { this.removeAttribute('overlay-open'); markOverlayClosed(); }}>
         <div slot="headline">${t('customThemeDeleteConfirmTitle')}</div>
         <div slot="content">
           ${(() => {

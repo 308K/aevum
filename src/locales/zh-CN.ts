@@ -318,6 +318,16 @@ export const zhCN = {
   toastUpdateFound: '发现新版本',
   toastUpdateFailed: '更新检查失败，请检查网络连接',
   toastUpdating: '正在更新到新版本…',
+
+  // 启动骨架、页面标题、存储与取色器
+  bootLoading: '正在准备…',
+  titleHome: 'Aevum·倒数日',
+  titlePage: '{page}·{app}',
+  toastStorageFull: '本地存储空间不足，本次修改未能保存',
+  toastImportTooLarge: '备份文件过大，超出浏览器本地存储上限',
+  colorPickerTrigger: '选择颜色',
+  colorPickerDialog: '颜色选择器',
+  colorPickerHex: '十六进制颜色值',
 };
 
 export type LocaleDict = typeof zhCN;

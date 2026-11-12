@@ -1,10 +1,14 @@
 /**
- * 多粒度时间展示器：按事件粒度实时刷新（秒级）
+ * 多粒度时间展示器：按事件粒度分级刷新
+ * - dhms：秒级
+ * - 其它粒度：仅跨「逻辑日」（含用户自定义日界限）时重算
  */
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { AevumEvent } from '../types.js';
-import { computeDiff, parseBoundary, effectiveEvent, type DiffResult } from '../utils/time-calc.js';
+import {
+  computeDiff, parseBoundary, effectiveEvent, logicalDaySerial, type DiffResult,
+} from '../utils/time-calc.js';
 import { formatSegments, statusLabel } from '../utils/format.js';
 import { getSettings, onSettingsChange } from '../store/settings.js';
 import { onLocaleChange, t } from '../i18n.js';
@@ -63,13 +67,21 @@ export class TimeDisplay extends LitElement {
   @state() private diff: DiffResult | null = null;
 
   private unsubTick?: () => void;
+  private unsubDay?: () => void;
   private unsubSettings?: () => void;
   private unsubLocale?: () => void;
 
   connectedCallback() {
     super.connectedCallback();
     const refresh = () => this.refresh();
-    this.unsubTick = onTick(refresh);
+    const serialOf = (now: number) => logicalDaySerial(now, parseBoundary(getSettings().dayBoundary));
+    // 只有秒级粒度订阅秒级时钟；其它粒度由跨日信号驱动，避免每秒重算
+    this.unsubTick = onTick(() => {
+      if (this.event?.granularity === 'dhms') this.refresh();
+    });
+    this.unsubDay = onTick(() => {
+      if (this.event?.granularity !== 'dhms') this.refresh();
+    }, { serialOf });
     this.unsubSettings = onSettingsChange(refresh);
     this.unsubLocale = onLocaleChange(refresh);
     this.refresh();
@@ -78,6 +90,7 @@ export class TimeDisplay extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this.unsubTick?.();
+    this.unsubDay?.();
     this.unsubSettings?.();
     this.unsubLocale?.();
   }

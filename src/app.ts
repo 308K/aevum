@@ -2,7 +2,7 @@
  * 应用外壳：Top App Bar + 哈希路由 + FAB + Snackbar
  * 主题与语言在此初始化并响应设置变化
  */
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, type PropertyValues } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import '@material/web/fab/fab.js';
 import '@material/web/iconbutton/icon-button.js';
@@ -12,7 +12,13 @@ import { applyLocalePref, onLocaleChange, t } from './i18n.js';
 import { icon } from './icons.js';
 import { isInstallable, onInstallAvailable, promptInstall } from './install.js';
 import { applyUpdate, getUpdateState, onUpdateState } from './update.js';
-import { toast } from './components/app-snackbar.js';
+import { toast, toastError } from './components/app-snackbar.js';
+import {
+  hasOpenOverlayInPath,
+  resolveEscapeAction,
+  isOverlayOpenGlobally,
+} from './utils/keyboard.js';
+import { STORAGE_ERROR_EVENT } from './utils/storage.js';
 
 /* 首屏页面立即加载（主页是初始视图） */
 import './pages/home-page.js';
@@ -223,34 +229,34 @@ export class AevumApp extends LitElement {
   private unsubUpdate?: () => void;
 
   /**
-   * 应用级 Esc 分级返回（捕获阶段，优先级从高到低）：
-   * 1. 事件已被组件处理（md-select 菜单/md-dialog/color-picker 等会 preventDefault）→ 放行
-   * 2. 任意 md-dialog 打开中 → 放行（原生 <dialog> 自带 Esc cancel 流程）
+   * 应用级 Esc 分级返回（冒泡阶段，让组件/浏览器先处理该键）：
+   * 1. 事件已被组件处理（md-select 菜单等会 preventDefault）→ 放行
+   * 2. composedPath 中存在打开的弹层 → 放行（原生 <dialog>/popover 自带取消流程）
    * 3. 焦点在文本输入类元素 → 仅失焦，不改路由（避免误退页面丢表单）
    * 4. 非主页路由 → 返回主页
+   *
+   * 注意：弹层可能位于任意 shadow root 内，querySelector 无法穿透；
+   * 必须用 composedPath 检查，否则设置页的确认弹窗按 Esc 会误退回首页。
    */
   private onGlobalKeydown = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return;
-    if (e.defaultPrevented) return;
-    // md-dialog 打开中（含 shadow DOM 内）交给其自身的 cancel 流程
-    if (this.shadowRoot?.querySelector('md-dialog[open]')) return;
     const target = e.target as HTMLElement | null;
     const composed: HTMLElement | null =
       target instanceof HTMLElement && target.shadowRoot
         ? (target.shadowRoot.activeElement as HTMLElement | null) ?? target
         : target;
     const tag = composed?.tagName?.toLowerCase();
-    const isTextField =
-      tag === 'input' ||
-      tag === 'textarea' ||
-      tag === 'select' ||
-      composed?.isContentEditable === true;
-    if (isTextField) {
+    const action = resolveEscapeAction({
+      defaultPrevented: e.defaultPrevented,
+      overlayOpen: hasOpenOverlayInPath(e.composedPath?.() ?? []) || isOverlayOpenGlobally(),
+      isTextField:
+        tag === 'input' || tag === 'textarea' || tag === 'select' || composed?.isContentEditable === true,
+      isHome: this.route === 'home',
+    });
+    if (action === 'blur') {
       e.preventDefault();
       composed?.blur();
-      return;
-    }
-    if (this.route !== 'home') {
+    } else if (action === 'goHome') {
       e.preventDefault();
       this.goHome();
     }
@@ -273,8 +279,9 @@ export class AevumApp extends LitElement {
       this.updateStatus = next.status;
     });
     window.addEventListener('hashchange', this.onHashChange);
-    // 捕获阶段：确保在 md-select/md-menu 等 stopPropagation 之前仍能收到 Escape
-    window.addEventListener('keydown', this.onGlobalKeydown, { capture: true });
+    // 冒泡阶段：组件/浏览器先处理 Esc，本层只兜底「无人处理」的情况
+    window.addEventListener('keydown', this.onGlobalKeydown);
+    window.addEventListener(STORAGE_ERROR_EVENT, this.onStorageError);
     this.onHashChange();
   }
 
@@ -285,7 +292,22 @@ export class AevumApp extends LitElement {
     this.unsubInstall?.();
     this.unsubUpdate?.();
     window.removeEventListener('hashchange', this.onHashChange);
-    window.removeEventListener('keydown', this.onGlobalKeydown, { capture: true });
+    window.removeEventListener('keydown', this.onGlobalKeydown);
+    window.removeEventListener(STORAGE_ERROR_EVENT, this.onStorageError);
+  }
+
+  /** 写入配额溢出：store 已回滚内存，这里统一告知用户 */
+  private onStorageError = () => {
+    toastError(t('toastStorageFull'));
+  };
+
+  /** 路由/语言变化后同步浏览器标题，让历史记录与读屏能区分页面 */
+  protected updated(changed: PropertyValues) {
+    super.updated(changed);
+    document.title =
+      this.route === 'home'
+        ? t('titleHome')
+        : t('titlePage', { page: this.pageTitle, app: t('appName') });
   }
 
   private applyAll() {

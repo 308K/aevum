@@ -1,11 +1,13 @@
 /**
  * 全局标签（分类）库：设置页统一管理，事件以 id 引用
  * 支持新增 / 删除 / 重命名 / 改色，并负责旧数据的标签迁移
+ * 写入失败（配额溢出）时回滚内存并广播错误
  */
 import type { AevumEvent, TagDef } from '../types.js';
 import { PRESET_TAGS } from '../types.js';
 import { t } from '../i18n.js';
 import type { LocaleDict } from '../locales/zh-CN.js';
+import { safePersist } from '../utils/storage.js';
 
 export type { TagDef } from '../types.js';
 
@@ -35,18 +37,25 @@ function load(): TagDef[] {
 let tags: TagDef[] = load();
 const listeners = new Set<Listener>();
 
+function persist(): boolean {
+  return safePersist(STORAGE_KEY, JSON.stringify(tags));
+}
+
+/** 先落盘再通知；失败则回滚内存 */
+function commit(next: TagDef[]): boolean {
+  const before = tags;
+  tags = next;
+  if (!persist()) {
+    tags = before;
+    return false;
+  }
+  listeners.forEach((fn) => fn(tags));
+  return true;
+}
+
 // 首次运行：把预设种子持久化
 if (typeof localStorage !== 'undefined' && !localStorage.getItem(STORAGE_KEY)) {
   persist();
-}
-
-function persist() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(tags));
-}
-
-function emit() {
-  persist();
-  listeners.forEach((fn) => fn(tags));
 }
 
 export function getTags(): TagDef[] {
@@ -63,14 +72,13 @@ function newId(): string {
 
 export function addTag(label: string, color: string): TagDef {
   const def: TagDef = { id: newId(), label: label.trim().slice(0, 24), color };
-  tags = [...tags, def];
-  emit();
+  commit([...tags, def]);
   return def;
 }
 
 export function updateTag(id: string, patch: { label?: string; color?: string }): void {
   let changed = false;
-  tags = tags.map((tg) => {
+  const next = tags.map((tg) => {
     if (tg.id !== id) return tg;
     changed = true;
     return {
@@ -79,19 +87,18 @@ export function updateTag(id: string, patch: { label?: string; color?: string })
       label: patch.label !== undefined ? patch.label.trim().slice(0, 24) : tg.label,
     };
   });
-  if (changed) emit();
+  if (changed) commit(next);
 }
 
 export function deleteTag(id: string): void {
   const before = tags.length;
-  tags = tags.filter((tg) => tg.id !== id);
-  if (tags.length !== before) emit();
+  const next = tags.filter((tg) => tg.id !== id);
+  if (next.length !== before) commit(next);
 }
 
-/** 整体替换（用于备份导入） */
-export function replaceTags(list: TagDef[]): void {
-  tags = [...list];
-  emit();
+/** 整体替换（用于备份导入）；返回是否已成功落盘 */
+export function replaceTags(list: TagDef[]): boolean {
+  return commit([...list]);
 }
 
 export function onTagsChange(fn: Listener): () => void {

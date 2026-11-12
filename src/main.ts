@@ -19,7 +19,7 @@ import '@material/web/select/select-option.js';
 import '@material/web/switch/switch.js';
 
 import { getSettings, onSettingsChange } from './store/settings.js';
-import { applyLocalePref } from './i18n.js';
+import { applyLocalePref, t } from './i18n.js';
 import { applyTheme } from './theme.js';
 import { initInstall } from './install.js';
 import { initUpdateWatcher } from './update.js';
@@ -39,6 +39,10 @@ function bootstrapSettings() {
 
 bootstrapSettings();
 
+/* 启动骨架的文案走 i18n，避免静态 HTML 里硬编码语言 */
+const bootText = document.getElementById('boot-skeleton-text');
+if (bootText) bootText.textContent = t('bootLoading');
+
 /* PWA：注册 Service Worker（离线缓存）并开启更新检测（新版本就绪时提醒用户） */
 initUpdateWatcher();
 
@@ -50,6 +54,7 @@ ensureTemporalReady()
   .catch((err) => console.error('[Aevum] Temporal polyfill failed to load:', err))
   .finally(() => {
     // 渲染根组件：确保 Temporal 已就绪
+    document.getElementById('boot-skeleton')?.remove();
     const app = document.createElement('aevum-app');
     document.body.append(app);
   });

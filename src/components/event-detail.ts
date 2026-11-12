@@ -19,7 +19,9 @@ import { getSettings } from '../store/settings.js';
 import { resolveEventTags, tagDisplay } from '../store/tags.js';
 import { getLocale, t, formatGregorian } from '../i18n.js';
 import { icon } from '../icons.js';
-import { toast } from './app-snackbar.js';
+import { toast, toastError } from './app-snackbar.js';
+import { bgImageStyle, isSafeBgImage } from '../utils/bg-image.js';
+import { markOverlayOpen, markOverlayClosed } from '../utils/keyboard.js';
 import './time-display.js';
 
 const CAL_I18N_KEYS: Record<string, string> = {
@@ -199,6 +201,9 @@ export class EventDetail extends LitElement {
     this.eventId = id;
     const active = document.activeElement;
     this.restoreFocusTo = active instanceof HTMLElement ? active : null;
+    // 标记宿主，供应用级 Esc 通过 composedPath 识别（即使焦点不在弹窗内）
+    this.setAttribute('overlay-open', '');
+    markOverlayOpen();
     this.detailDialog.show();
   }
 
@@ -212,6 +217,8 @@ export class EventDetail extends LitElement {
 
   /** 弹窗关闭动画结束后（含 Esc / 遮罩点击）把焦点还给触发卡片 */
   private onDialogClosed() {
+    this.removeAttribute('overlay-open');
+    markOverlayClosed();
     this.restoreFocusTo?.focus();
     this.restoreFocusTo = null;
   }
@@ -236,8 +243,9 @@ export class EventDetail extends LitElement {
 
   private onDeleteConfirm() {
     if (this.eventId) {
-      deleteEvent(this.eventId);
-      toast(t('toastDeleted'));
+      const ok = deleteEvent(this.eventId);
+      if (!ok) toastError(t('toastStorageFull'));
+      else toast(t('toastDeleted'));
     }
     this.confirmDialog.close();
     this.close();
@@ -271,9 +279,9 @@ export class EventDetail extends LitElement {
           </div>
           ${ev && eff
             ? html`
-                <div class="hero ${ev.bgImage ? 'has-bg' : ''}">
-                  ${ev.bgImage
-                    ? html`<div class="hero-bg" style="background-image: url('${ev.bgImage}')"></div>
+                <div class="hero ${isSafeBgImage(ev.bgImage) ? 'has-bg' : ''}">
+                  ${isSafeBgImage(ev.bgImage)
+                    ? html`<div class="hero-bg" style=${bgImageStyle(ev.bgImage)}></div>
                         <div class="hero-scrim"></div>`
                     : null}
                   <div class="hero-inner">

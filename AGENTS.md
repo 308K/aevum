@@ -33,6 +33,14 @@ Aevum 是一个极简倒数日 PWA：纯前端单页应用（SPA），可离线�
 - 历法与时间计算**一律走 TC39 Temporal API**（通过 `src/utils/temporal.ts` 桥接），禁止引入重型日期库（date-fns / moment / dayjs 等）。展示格式化可继续使用 `Intl.DateTimeFormat`。
 - **中西文间距由 CSS 自动处理**（`text-autospace: normal`），**禁止在源码中手动添加空格**——包括中文与英文之间、中文与数字之间、中文与 i18n 占位符 `{...}` 之间。所有可见文案（i18n 字典值、组件模板内联文本）均不得包含手动中西文间距空格。
 
+## 交互与平台约定（2026-11-12 起）
+
+- 自定义 `Enter` 提交必须先用 `isImeConfirmingEnter()`（`src/utils/keyboard.ts`）排除输入法候选确认（`isComposing` / `keyCode===229`），否则中文用户选字即误提交。
+- 应用级 Esc 在**冒泡阶段**处理，靠 `e.composedPath()` 与 `markOverlayOpen()` / `markOverlayClosed()` 全局计数识别弹层；新增任何 dialog / popover 都必须在打开与关闭时成对调用，否则按 Esc 会误退回首页（top-layer 弹层可能把焦点留在 body，composedPath 里没有弹层节点）。
+- 事件背景图一律经 `src/utils/bg-image.ts` 的 `isSafeBgImage()` 白名单与 `bgImageStyle()` 渲染，禁止把 `bgImage` 直接拼进 `style` 属性；新增 `AevumEvent` 字段仍须同步 `backup.ts` 的 `sanitizeEvent`。
+- `localStorage` 写入统一走 `safePersist()`：配额溢出时 store 回滚内存并广播错误，导入备份有总大小预检。
+- `public/_headers` 为 Cloudflare Pages 提供 CSP；PWA 图标除 SVG 外必须保留 192/512 PNG、独立 maskable 512 PNG 与 180×180 apple-touch-icon PNG。
+
 ## Security considerations
 纯前端、无后端、无账号、无网络请求、无密钥/凭证、无遥测。全部用户数据仅存于浏览器 `localStorage`。唯一的外部输入是「导入备份」（`src/utils/backup.ts` 的 `importBackup`）：解析用户提供的 JSON 文件，须做结构校验、**禁止 `eval`/`Function`、禁止把字段直接当 HTML 注入 DOM**。分享图导出为客户端 canvas，不离开设备。
 
@@ -50,11 +58,11 @@ Aevum 是一个极简倒数日 PWA：纯前端单页应用（SPA），可离线�
 
 ## Vitest 测试
 项目已引入 **Vitest** 作为自动化测试框架，测试文件位于 `tests/` 目录：
-- `bun run test` —— 单次运行全部测试（370 条断言 + 2 skipped，约 1.5s）
+- `bun run test` —— 单次运行全部测试（402 条断言 / 11 个测试文件，约 1s）
 - `bun run test:watch` —— watch 模式
 - `bun run test:coverage` —— 带覆盖率报告
 - `tests/setup.ts` —— 注入 localStorage / navigator 垫片（node 环境无全局 localStorage）
 - Store 模块（`events.ts` / `settings.ts` / `tags.ts`）导出 `__resetForTesting()` 用于 `beforeEach` 重置内存缓存
 - `tests/calendar-registry.test.ts` —— 历法注册表守护：`islamic-rgsa` 清退迁移、`CALENDAR_IDS` 长度/无重复/无死项
 - `tests/swipe.test.ts` —— 滑动翻页：主轴区分、位移/速度翻页阈值、跟手阻尼单调性、轨道几何（面板数 × 视口宽换算、索引夹紧、越界除零防护）
-- **GitHub Actions CI**（`.github/workflows/ci.yml`）：push/PR 时自动运行 `bun install --frozen-lockfile` → `bun run typecheck` → `bun run test`
+- **GitHub Actions CI**（`.github/workflows/ci.yml`）：push/PR 时自动运行 `bun install --frozen-lockfile` → `bun run typecheck` → `bun run test` → `bun run build`

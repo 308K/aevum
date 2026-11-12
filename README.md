@@ -36,6 +36,9 @@
 ### 数据与隐私
 
 - **数据备份与迁移**：一键导出 / 导入 JSON 备份；导入做结构校验（禁用 `eval` / 动态执行、不注入 HTML），安全迁移数据。
+- **输入加固**：事件背景图只接受 base64 位图 data URL（`src/utils/bg-image.ts` 白名单），导入与读取侧都会清洗，杜绝把外部数据拼进 `style` 造成 CSS 注入；备份导入有总大小预检。
+- **存储兜底**：`localStorage` 写入统一经 `safePersist()`，配额溢出时回滚内存、广播错误并提示用户，不会出现「内存已改、磁盘未存」。
+- **部署安全头**：`public/_headers` 为 Cloudflare Pages 提供 CSP、nosniff、Referrer-Policy 等响应头（其他平台需自行配置等价规则）。
 - **分享图**：将事件导出 / 分享为图片，自动带上产品品牌域名。
 - **本地存储**：数据保存在浏览器 `localStorage`，无后端、无账号、无网络请求、无遥测，隐私完全可控。
 
@@ -57,13 +60,15 @@
 | 日期/历法 | [TC39 Temporal API](https://tc39.es/proposal-temporal/) | 原生优先，按需回退 `temporal-polyfill` |
 | 构建 | [Vite 5](https://vitejs.dev/) + [vite-plugin-pwa](https://vite-pwa-org.netlify.app/) | 路由级代码分割 + Service Worker |
 | 语言 | [TypeScript](https://www.typescriptlang.org/) | 严格类型，`tsc --noEmit` 检查 |
-| 测试 | [Vitest](https://vitest.dev/) | 384 条断言，CI 集成 |
+| 测试 | [Vitest](https://vitest.dev/) | 402 条断言，CI 集成 |
 | 包管理 | [Bun](https://bun.sh/) | 依赖安装与脚本运行 |
 
 ### 性能优化
 
 - **Temporal polyfill 按需加载**：有原生 Temporal 的浏览器（Chrome 144+、Bun 1.4+）不下载 polyfill chunk（节省 ~44KB gzip）。
 - **路由级代码分割**：编辑页、设置页、分享图页均为懒加载 chunk，首屏仅加载主页。
+- **首屏骨架**：`index.html` 内联静态骨架与 `<meta name="color-scheme" content="light dark">`，polyfill 加载期间不白屏、暗色模式不闪白。
+- **分级时钟**：秒级时钟在页面隐藏时暂停；仅「时分秒」粒度每秒刷新，其它粒度跨逻辑日才重算；第 5 张之后的卡片用 `content-visibility: auto` + `contain-intrinsic-size` 延迟渲染。
 - **构建产物**：主 chunk ~93KB gzip，polyfill chunk ~25KB gzip（按需），路由 chunk 各 5–12KB gzip。
 
 ## 本地开发
@@ -80,7 +85,7 @@ bun run preview    # 本地预览构建产物
 
 ## 测试
 
-项目使用 [Vitest](https://vitest.dev/) 作为自动化测试框架，345 条断言覆盖历法转换、时间计算、循环事件、主题管理、备份导入等核心逻辑：
+项目使用 [Vitest](https://vitest.dev/) 作为自动化测试框架，402 条断言覆盖历法转换、时间计算、循环事件、主题管理、备份导入，以及 IME 回车、Esc 分级、背景图白名单与存储配额兜底等回归：
 
 ```bash
 bun run test          # 单次运行全部测试
@@ -88,7 +93,7 @@ bun run test:watch    # watch 模式
 bun run test:coverage # 带覆盖率报告
 ```
 
-GitHub Actions CI 在每次 push / PR 时自动运行 `typecheck` + `test`（[CI 状态](https://github.com/308K/aevum/actions/workflows/ci.yml)）。
+GitHub Actions CI 在每次 push / PR 时自动运行 `typecheck` + `test` + `build`（[CI 状态](https://github.com/308K/aevum/actions/workflows/ci.yml)）。
 
 ## 部署
 
@@ -105,6 +110,8 @@ GitHub Actions CI 在每次 push / PR 时自动运行 `typecheck` + `test`（[CI
 任何静态托管（GitHub Pages、Netlify、Vercel 等）均可，将输出目录设为 `dist`。
 
 PWA（service worker + manifest）由 vite-plugin-pwa 自动生成，构建后含 `sw.js` 与 Web App Manifest。
+
+Cloudflare Pages 会读取构建产物中的 `_headers`（源文件 `public/_headers`）附加 CSP 与安全响应头；其他托管平台请配置等价规则，尤其是 `Content-Security-Policy`。
 
 ### 应用更新
 
@@ -224,6 +231,8 @@ AevumApp (app.ts) ── 哈希路由
 1. 访问 Aevum 网站
 2. 点击浏览器地址栏的安装图标，或从菜单选择「安装应用」
 3. 安装后可从主屏启动，离线可用
+
+`public/icons` 同时提供 192/512 PNG（Chromium 安装与启动图）、180×180 `apple-touch-icon.png`（iOS 主屏）、独立 `purpose: maskable` 的 512 PNG（Android 自适应图标）以及 SVG favicon。新增图标后需同步 `vite.config.ts` 的 manifest `icons` 与 `includeAssets`。
 
 ## 贡献
 

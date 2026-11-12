@@ -21,8 +21,10 @@ import { getSettings } from '../store/settings.js';
 import { getTags, addTag, onTagsChange, tagDisplay, type TagDef } from '../store/tags.js';
 import { getLocale, onLocaleChange, t } from '../i18n.js';
 import { fileToDownscaledDataURL } from '../utils/image-file.js';
+import { isImeConfirmingEnter } from '../utils/keyboard.js';
+import { bgImageStyle, isSafeBgImage, sanitizeBgImage } from '../utils/bg-image.js';
 import { icon } from '../icons.js';
-import { toast } from '../components/app-snackbar.js';
+import { toast, toastError } from '../components/app-snackbar.js';
 import '../components/date-calendar.js';
 
 /** 新建标签使用的默认颜色（可在设置页改色） */
@@ -487,15 +489,16 @@ export class EditPage extends LitElement {
       recurrence: this.recurrence,
       tags: this.tags,
       pinned: this.pinned,
-      bgImage: this.bgImage,
+      bgImage: sanitizeBgImage(this.bgImage),
     };
-    if (this.editId) {
-      updateEvent(this.editId, payload);
-      toast(t('toastUpdated'));
-    } else {
-      addEvent(payload);
-      toast(t('toastSaved'));
+    const ok = this.editId
+      ? updateEvent(this.editId, payload)
+      : addEvent(payload) !== null;
+    if (!ok) {
+      toastError(t('toastStorageFull'));
+      return;
     }
+    toast(this.editId ? t('toastUpdated') : t('toastSaved'));
     location.hash = '#/';
   }
 
@@ -614,6 +617,7 @@ export class EditPage extends LitElement {
             @keydown=${(e: KeyboardEvent) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
+                if (isImeConfirmingEnter(e)) return;
                 this.createTag();
               }
             }}
@@ -631,8 +635,8 @@ export class EditPage extends LitElement {
           @drop=${this.onBgDrop}
         >
           <div class="bg-row">
-            ${this.bgImage
-              ? html`<div class="bg-thumb" style="background-image: url('${this.bgImage}')"></div>`
+            ${isSafeBgImage(this.bgImage)
+              ? html`<div class="bg-thumb" style=${bgImageStyle(this.bgImage)}></div>`
               : html`<div class="bg-thumb empty">${icon('image', 28)}</div>`}
             <div class="bg-actions">
               <md-outlined-button type="button" @click=${this.triggerBgUpload}>
@@ -641,7 +645,7 @@ export class EditPage extends LitElement {
               <md-outlined-button type="button" @click=${this.onPasteButtonClick}>
                 <span slot="icon" style="display:inline-flex">${icon('contentPaste', 18)}</span>${t('actionPaste')}
               </md-outlined-button>
-              ${this.bgImage
+              ${isSafeBgImage(this.bgImage)
                 ? html`<md-text-button type="button" @click=${this.onBgClear}>${t('actionClear')}</md-text-button>`
                 : null}
             </div>

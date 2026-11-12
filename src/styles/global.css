@@ -6,6 +6,13 @@
   --md-ref-typeface-brand: var(--md-ref-typeface-plain);
   --app-max-width: 720px;
   --app-fab-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  /* 静态声明亮暗支持：JS 生成主题变量前，浏览器也能正确渲染原生 UI 与画布 */
+  color-scheme: light dark;
+  /* 标准滚动条：系统色随 color-scheme 自动翻转，thumb 与 track 对比度满足 3:1 */
+  --app-scrollbar-thumb: color-mix(in oklch, CanvasText 55%, Canvas);
+  --app-scrollbar-track: Canvas;
+  scrollbar-color: var(--app-scrollbar-thumb) var(--app-scrollbar-track);
+  scrollbar-width: thin;
   /* 中西文自动间距：由浏览器在 CJK 与拉丁文/数字边界自动插入排版间距，
      因此源码中不要手动在中西文之间加空格 */
   text-autospace: normal;
@@ -71,12 +78,15 @@ md-filter-chip {
   color: var(--md-sys-color-on-primary-container);
 }
 
-/* 细滚动条 */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-::-webkit-scrollbar-thumb {
-  background: var(--md-sys-color-outline-variant);
-  border-radius: 4px;
+/* 细滚动条：标准属性写在 :root，WebKit 伪元素仅作为不支持标准属性时的回退 */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+    background: var(--app-scrollbar-track);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--app-scrollbar-thumb);
+    border-radius: 4px;
+  }
 }

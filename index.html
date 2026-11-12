@@ -3,13 +3,55 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- 静态声明亮暗支持：避免 JS 注入主题变量前暗色用户看到白色画布闪屏 -->
+    <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#6750a4" />
     <meta name="description" content="Aevum · 极简优雅的倒数日应用" />
     <title>Aevum · 倒数日</title>
     <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="./icons/icon.svg" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <style>
+      /* 首屏骨架：不依赖 JS/CSS 包，polyfill 加载期间也不会白屏 */
+      #boot-skeleton {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 0 16px;
+        color: CanvasText;
+        font-family: system-ui, sans-serif;
+      }
+      #boot-skeleton .sk-bar {
+        height: 56px;
+        margin-bottom: 18px;
+        border-radius: 0 0 12px 12px;
+        background: #e6e1e7;
+        background: light-dark(#e6e1e7, #2b2930);
+      }
+      #boot-skeleton .sk-card {
+        height: 118px;
+        margin-bottom: 12px;
+        border-radius: 20px;
+        background: #e6e1e7;
+        background: light-dark(#e6e1e7, #2b2930);
+        animation: sk-pulse 1.4s ease-in-out infinite;
+      }
+      #boot-skeleton .sk-card:nth-of-type(3) { animation-delay: 0.15s; }
+      #boot-skeleton .sk-card:nth-of-type(4) { animation-delay: 0.3s; }
+      #boot-skeleton p { text-align: center; font-size: 0.85rem; opacity: 0.7; }
+      @keyframes sk-pulse { 50% { opacity: 0.55; } }
+      @media (prefers-reduced-motion: reduce) {
+        #boot-skeleton .sk-card { animation: none; }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot-skeleton" role="status">
+      <div class="sk-bar"></div>
+      <div class="sk-card"></div>
+      <div class="sk-card"></div>
+      <div class="sk-card"></div>
+      <p id="boot-skeleton-text"></p>
+    </div>
+    <noscript><p>Aevum需要启用JavaScript才能运行。Aevum requires JavaScript to run.</p></noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

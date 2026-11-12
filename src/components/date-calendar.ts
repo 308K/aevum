@@ -235,9 +235,12 @@ export class DateCalendar extends LitElement {
     .viewport.dragging .panel:not(.current) {
       opacity: 0.4;
     }
-    /* 仅在松手后的动画阶段开启过渡，拖拽过程必须即时跟手 */
-    .viewport.anim .track {
-      transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+    /* 仅在松手后的动画阶段开启过渡，拖拽过程必须即时跟手。
+       减弱动效下默认静态，仅在 no-preference 时启用位移动画 */
+    @media (prefers-reduced-motion: no-preference) {
+      .viewport.anim .track {
+        transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+      }
     }
     .grid-row {
       display: grid;
@@ -961,6 +964,11 @@ export class DateCalendar extends LitElement {
     this.dragX = 0;
   }
 
+  /** 减弱动效时动画时长归零：CSS 过渡被禁用，JS 也不能再空等一个 200ms */
+  private get animMs(): number {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : SWIPE_ANIM_MS;
+  }
+
   /** 滑动未达阈值：弹回原位 */
   private springBack() {
     this.animating = true;
@@ -980,7 +988,7 @@ export class DateCalendar extends LitElement {
     this.animating = true;
     this.dragX = trackTurnOffset(dir, w);
     await this.updateComplete;
-    await delay(SWIPE_ANIM_MS);
+    await delay(this.animMs);
 
     // 2) 关闭过渡后换数据：新旧面板内容一致，切换不可见；随后归位
     this.stepMonth(dir);
@@ -999,7 +1007,7 @@ export class DateCalendar extends LitElement {
       await this.updateComplete;
       this.animating = false;
       this.dragX = 0;
-    }, SWIPE_ANIM_MS);
+    }, this.animMs);
   }
 
   /** 翻页后抑制随之而来的 click，避免落到日期格上误选 */
