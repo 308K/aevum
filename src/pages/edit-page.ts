@@ -440,7 +440,16 @@ export class EditPage extends LitElement {
       return;
     }
     this.ranges = merged;
-    this.resetRangeDraft();
+    const activeIndex = merged.findIndex(
+      (r) => r.start <= normalized.start && r.end >= normalized.end
+    );
+    if (activeIndex >= 0) {
+      this.editingRange = activeIndex;
+      this.rangeStart = merged[activeIndex].start;
+      this.rangeEnd = merged[activeIndex].end;
+    } else {
+      this.resetRangeDraft();
+    }
   }
 
   private editRange(index: number) {
