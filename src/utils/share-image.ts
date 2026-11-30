@@ -368,20 +368,30 @@ export async function drawShareImage(
 
   // —— 目标日期（历法感知，农历汉字 + 干支） ——
   const dateY = nameY + 76;
-  ctx.font = `400 40px ${FONT}`;
-  ctx.fillStyle = colors.onSurfaceVariant;
   const dateText = ev.ranges?.length
-    ? [
-        formatEventDateTime(ev.ranges[0].start, undefined, ev.calendar, getLocale()),
-        formatEventDateTime(ev.ranges[0].end, undefined, ev.calendar, getLocale()),
-      ].join(' → ')
+    ? (() => {
+        const base = [
+          formatEventDateTime(ev.ranges[0].start, undefined, ev.calendar, getLocale()),
+          formatEventDateTime(ev.ranges[0].end, undefined, ev.calendar, getLocale()),
+        ].join(' → ');
+        return ev.ranges.length > 1
+          ? `${base} ${t('rangeMore', { count: ev.ranges.length - 1 })}`
+          : base;
+      })()
     : [
         formatEventDateTime(eff.date, eff.time, eff.calendar, getLocale()),
         weekdaySuffix(eff.date, getLocale(), options.weekday),
       ]
       .filter(Boolean)
       .join(' ');
-  ctx.fillText(dateText, cx, dateY);
+  let dateSize = 40;
+  ctx.font = `400 ${dateSize}px ${FONT}`;
+  while (ctx.measureText(dateText).width > maxNameW && dateSize > 26) {
+    dateSize -= 2;
+    ctx.font = `400 ${dateSize}px ${FONT}`;
+  }
+  ctx.fillStyle = colors.onSurfaceVariant;
+  ctx.fillText(ellipsize(ctx, dateText, maxNameW), cx, dateY);
 
   // —— 标签胶囊 ——
   const tagDefs = resolveEventTags(ev);

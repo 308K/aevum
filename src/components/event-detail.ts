@@ -148,7 +148,7 @@ export class EventDetail extends LitElement {
       color: var(--md-sys-color-on-surface);
     }
     .range-list {
-      grid-column: 2;
+      margin-top: 4px;
       display: flex;
       flex-direction: column;
       gap: 3px;
@@ -275,9 +275,12 @@ export class EventDetail extends LitElement {
     const rangeDiff = ev?.ranges?.length
       ? computeDiff(ev, Date.now(), parseBoundary(s.dayBoundary), 'day')
       : undefined;
+    const rangeElapsedDays = rangeDiff?.kind === 'range' ? (rangeDiff.segments[0]?.value ?? 0) : 0;
     const dateLine = ev && eff
       ? ev.ranges?.length
-        ? this.formatRange(ev.ranges[0], ev.calendar, locale)
+        ? ev.ranges.length > 1
+          ? `${this.formatRange(ev.ranges[0], ev.calendar, locale)} ${t('rangeMore', { count: ev.ranges.length - 1 })}`
+          : this.formatRange(ev.ranges[0], ev.calendar, locale)
         : [
             formatEventDateTime(eff.date, eff.time, eff.calendar, locale),
             weekdaySuffix(eff.date, locale, getSettings().weekdayDisplay),
@@ -330,12 +333,14 @@ export class EventDetail extends LitElement {
                     : null}
                   ${ev.ranges?.length && rangeDiff
                     ? html`<dt>${t('detailDateRanges')}</dt>
-                        <dd>${t('detailRangeCount', { count: formatNumber(ev.ranges.length) })} · ${t('detailRangeDays', { days: formatNumber(rangeDiff.segments[0]?.value ?? 0) })}</dd>
-                        <div class="range-list">
-                          ${ev.ranges.map(
-                            (range) => html`<div>${this.formatRange(range, ev.calendar, locale)}</div>`
-                          )}
-                        </div>`
+                        <dd>
+                          <div>${t('detailRangeCount', { count: formatNumber(ev.ranges.length) })} · ${t('detailRangeDays', { days: formatNumber(rangeElapsedDays) })}</div>
+                          <div class="range-list">
+                            ${ev.ranges.map(
+                              (range) => html`<div>${this.formatRange(range, ev.calendar, locale)}</div>`
+                            )}
+                          </div>
+                        </dd>`
                     : null}
                   <dt>${t('detailCreatedAt')}</dt>
                   <dd>${formatGregorian(new Date(ev.createdAt), true)}</dd>

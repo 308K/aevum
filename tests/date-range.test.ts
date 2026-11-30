@@ -61,6 +61,12 @@ describe('日期区间：校验与规范化', () => {
     expect(sanitizeDateRanges([{ start: '2026-03-05', end: '2026-03-01' }])).toEqual([
       { start: '2026-03-01', end: '2026-03-05' },
     ]);
+    const many = Array.from({ length: 70 }, (_, i) => {
+      const m = String(Math.floor(i / 10) + 1).padStart(2, '0');
+      const d = String((i % 10) * 2 + 1).padStart(2, '0');
+      return { start: `2026-${m}-${d}`, end: `2026-${m}-${d}` };
+    });
+    expect(sanitizeDateRanges(many)?.length).toBe(64);
   });
 });
 

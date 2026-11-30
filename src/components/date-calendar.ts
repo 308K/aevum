@@ -462,6 +462,9 @@ export class DateCalendar extends LitElement {
   /** 区间结束日；空串表示正在等待第二次选择 */
   @property({ type: String }) rangeEnd = '';
 
+  /** 区间模式下等待第二次选择时的悬停/聚焦预览日期 */
+  @state() private hoverIso = '';
+
   @state() private viewYearKey = '';
   @state() private viewMonthKey = '';
   /** 当前键盘/视觉焦点所在的日（公历 ISO），用于 roving tabindex */
@@ -514,6 +517,19 @@ export class DateCalendar extends LitElement {
         // 首次由外部值初始化视图时，同步焦点到该日
         if (!this.focusKey) this.focusKey = this.value;
       }
+    } else if (!this.value) {
+      this.lastValue = '';
+      // 区间模式清空草稿或初始无值时，确保视图至少落到当前月而非空白
+      if (!this.viewYearKey || !this.viewMonthKey) {
+        const now = new Date();
+        const sel = startOfMonthKeys(now, this.calendar);
+        this.viewYearKey = sel.yearKey;
+        this.viewMonthKey = sel.monthKey;
+        if (!this.focusKey) this.focusKey = toISO(now);
+      }
+    }
+    if (!this.rangeMode || !this.value || this.rangeEnd) {
+      this.hoverIso = '';
     }
   }
 
@@ -731,6 +747,7 @@ export class DateCalendar extends LitElement {
     if (!this.value || this.rangeEnd) {
       this.value = iso;
       this.rangeEnd = '';
+      this.hoverIso = '';
       this.lastValue = iso;
       this.emitRange(iso, '');
       return;
@@ -739,6 +756,7 @@ export class DateCalendar extends LitElement {
     const end = iso < this.value ? this.value : iso;
     this.value = start;
     this.rangeEnd = end;
+    this.hoverIso = '';
     this.lastValue = start;
     this.emitRange(start, end);
   }
@@ -1430,6 +1448,7 @@ export class DateCalendar extends LitElement {
         aria-hidden=${p.isCurrent ? nothing : 'true'}
         ?inert=${!p.isCurrent}
         @keydown=${p.isCurrent ? this.onGridKeydown : nothing}
+        @mouseleave=${p.isCurrent ? () => { this.hoverIso = ''; } : nothing}
       >
         <div class="weekdays" role="row">
           ${headers.map(
@@ -1463,6 +1482,10 @@ export class DateCalendar extends LitElement {
     const isSingleSelected = !this.rangeMode && valDate != null && iso === toISO(valDate);
     const isEndpoint = this.rangeMode && (iso === this.value || (this.rangeEnd !== '' && iso === this.rangeEnd));
     const isInRange = this.rangeMode && this.rangeEnd !== '' && iso > this.value && iso < this.rangeEnd;
+    const hasHoverPreview = this.rangeMode && this.value !== '' && this.rangeEnd === '' && this.hoverIso !== '';
+    const previewStart = hasHoverPreview ? (this.hoverIso < this.value ? this.hoverIso : this.value) : '';
+    const previewEnd = hasHoverPreview ? (this.hoverIso < this.value ? this.value : this.hoverIso) : '';
+    const isInPreview = hasHoverPreview && iso >= previewStart && iso <= previewEnd && iso !== this.value;
     const isSel = isSingleSelected || isEndpoint || isInRange;
     const isToday =
       c.greg.getFullYear() === now.getFullYear() &&
@@ -1482,14 +1505,18 @@ export class DateCalendar extends LitElement {
           ? ` ${t('calRangeEnd')}`
           : '';
     const label = `${cellHeader} ${c.dayDisplay}${isToday ? ' ' + t('calToday') : ''}${rangeLabel}`;
+    const previewActive = isCurrent && this.rangeMode && this.value !== '' && this.rangeEnd === '';
     return html`<button
-      class="day ${muted ? 'muted' : ''} ${isEndpoint || isSingleSelected ? 'selected' : ''} ${isInRange ? 'in-range' : ''} ${isToday ? 'today' : ''}"
+      class="day ${muted ? 'muted' : ''} ${isEndpoint || isSingleSelected ? 'selected' : ''} ${isInRange || isInPreview ? 'in-range' : ''} ${isToday ? 'today' : ''}"
       type="button"
       role="gridcell"
       data-iso=${iso}
       tabindex=${isCurrent && iso === fk ? '0' : '-1'}
       aria-selected=${isSel ? 'true' : 'false'}
+      aria-pressed=${this.rangeMode ? (isEndpoint ? 'true' : 'false') : nothing}
       aria-label=${label}
+      @mouseenter=${previewActive ? () => { this.hoverIso = iso; } : nothing}
+      @focus=${previewActive ? () => { this.hoverIso = iso; } : nothing}
       @click=${isCurrent ? () => this.pickDay(c.greg) : nothing}
     >
       ${c.dayDisplay}

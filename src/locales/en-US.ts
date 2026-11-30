@@ -42,6 +42,7 @@ export const enUS: LocaleDict = {
   actionDeleteRange: 'Delete range {index}',
   toastRangeIncomplete: 'Choose an end date for this range first',
   toastRangeRequired: 'Add at least one date range',
+  toastRangeLimit: 'You can add up to 64 ranges',
   calRangeKeyboardHint: 'Select the start date first, then the end date. Use arrow keys to move between dates, Home/End for the first or last day of the month, PageUp/PageDown to change months, Shift+PageUp/Shift+PageDown to change years, and Enter or Space to select. You can also swipe left or right to change months.',
   calRangeStart: 'range start',
   calRangeEnd: 'range end',

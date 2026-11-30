@@ -302,7 +302,6 @@ export class EditPage extends LitElement {
   @state() private rangeStart = '';
   @state() private rangeEnd = '';
   @state() private editingRange = -1;
-  @state() private rangeDraftKey = 0;
   @state() private hasTime = false;
   @state() private timeValue = '09:00';
   @state() private granularity: Granularity = getSettings().defaultGranularity;
@@ -344,7 +343,6 @@ export class EditPage extends LitElement {
         this.rangeStart = this.ranges[0]?.start ?? '';
         this.rangeEnd = this.ranges[0]?.end ?? '';
         this.editingRange = this.ranges.length ? 0 : -1;
-        this.rangeDraftKey++;
         this.hasTime = Boolean(ev.time);
         if (ev.time) this.timeValue = ev.time;
         this.granularity = ev.granularity;
@@ -365,7 +363,6 @@ export class EditPage extends LitElement {
     this.rangeStart = '';
     this.rangeEnd = '';
     this.editingRange = -1;
-    this.rangeDraftKey++;
     this.hasTime = false;
     this.timeValue = '09:00';
     this.granularity = getSettings().defaultGranularity;
@@ -401,11 +398,12 @@ export class EditPage extends LitElement {
     }
   }
 
+  private static readonly MAX_RANGES = 64;
+
   private resetRangeDraft() {
     this.rangeStart = '';
     this.rangeEnd = '';
     this.editingRange = -1;
-    this.rangeDraftKey++;
   }
 
   private onRangeModeChange(enabled: boolean) {
@@ -424,7 +422,6 @@ export class EditPage extends LitElement {
       if (first) this.onDatePicked(first);
       this.resetRangeDraft();
     }
-    this.rangeDraftKey++;
   }
 
   private onRangePicked(range: DateRange) {
@@ -436,7 +433,13 @@ export class EditPage extends LitElement {
     const next = this.editingRange >= 0
       ? this.ranges.map((r, i) => i === this.editingRange ? normalized : r)
       : [...this.ranges, normalized];
-    this.ranges = normalizeDateRanges(next);
+    const merged = normalizeDateRanges(next);
+    if (merged.length > EditPage.MAX_RANGES) {
+      toast(t('toastRangeLimit'));
+      this.resetRangeDraft();
+      return;
+    }
+    this.ranges = merged;
     this.resetRangeDraft();
   }
 
@@ -446,7 +449,6 @@ export class EditPage extends LitElement {
     this.rangeStart = range.start;
     this.rangeEnd = range.end;
     this.editingRange = index;
-    this.rangeDraftKey++;
   }
 
   private deleteRange(index: number) {
@@ -611,6 +613,10 @@ export class EditPage extends LitElement {
       toast(t('toastRangeRequired'));
       return;
     }
+    if (this.rangeMode && ranges && ranges.length > EditPage.MAX_RANGES) {
+      toast(t('toastRangeLimit'));
+      return;
+    }
     const payload = {
       name,
       date: ranges?.[0]?.start ?? toISO(this.gregDate),
@@ -682,7 +688,7 @@ export class EditPage extends LitElement {
 
         <div class="section-label">${this.rangeMode ? t('fieldDateRanges') : t('fieldDate')}</div>
         ${keyed(
-          `${this.calendar}:${this.rangeMode}:${this.rangeDraftKey}`,
+          `${this.calendar}:${this.rangeMode}`,
           this.rangeMode
             ? html`<date-calendar
                 .calendar=${this.calendar}

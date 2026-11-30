@@ -44,6 +44,7 @@ export const zhCN = {
   actionDeleteRange: '删除第{index}段',
   toastRangeIncomplete: '请先为这个时间段选择结束日',
   toastRangeRequired: '请至少添加一个时间段',
+  toastRangeLimit: '最多只能添加64个时间段',
   calRangeKeyboardHint: '第一次选择开始日，第二次选择结束日；方向键在日期间移动，Home与End跳到本月首日或末日，PageUp与PageDown切换月份，Shift+PageUp与Shift+PageDown切换年份，回车或空格选择日期。也可左右滑动切换月份。',
   calRangeStart: '区间开始',
   calRangeEnd: '区间结束',
