@@ -294,6 +294,9 @@ export class DateCalendar extends LitElement {
       color: var(--md-sys-color-on-primary-container);
       font-weight: 600;
     }
+    .day.in-range.muted {
+      opacity: 0.55;
+    }
     .day.selected.today,
     .day.in-range.today {
       box-shadow: none;
@@ -519,6 +522,9 @@ export class DateCalendar extends LitElement {
       }
     } else if (!this.value) {
       this.lastValue = '';
+      // 父组件清空 value（如选完区间后重置草稿）时，同步清空内部残留的 rangeEnd，
+      // 避免 Lit 脏检查跳过未变化的空串绑定而导致 rangeEnd 孤立高亮
+      if (this.rangeEnd) this.rangeEnd = '';
       // 区间模式清空草稿或初始无值时，确保视图至少落到当前月而非空白
       if (!this.viewYearKey || !this.viewMonthKey) {
         const now = new Date();
@@ -1480,8 +1486,10 @@ export class DateCalendar extends LitElement {
   ) {
     const iso = toISO(c.greg);
     const isSingleSelected = !this.rangeMode && valDate != null && iso === toISO(valDate);
-    const isEndpoint = this.rangeMode && (iso === this.value || (this.rangeEnd !== '' && iso === this.rangeEnd));
-    const isInRange = this.rangeMode && this.rangeEnd !== '' && iso > this.value && iso < this.rangeEnd;
+    const hasStart = this.value !== '';
+    const hasEnd = hasStart && this.rangeEnd !== '';
+    const isEndpoint = this.rangeMode && ((hasStart && iso === this.value) || (hasEnd && iso === this.rangeEnd));
+    const isInRange = this.rangeMode && hasEnd && iso > this.value && iso < this.rangeEnd;
     const hasHoverPreview = this.rangeMode && this.value !== '' && this.rangeEnd === '' && this.hoverIso !== '';
     const previewStart = hasHoverPreview ? (this.hoverIso < this.value ? this.hoverIso : this.value) : '';
     const previewEnd = hasHoverPreview ? (this.hoverIso < this.value ? this.value : this.hoverIso) : '';
@@ -1499,9 +1507,9 @@ export class DateCalendar extends LitElement {
     // 完整日期作为读屏标签（含年月与「今天」提示），单日数字本身信息不足
     const rangeLabel = !this.rangeMode
       ? ''
-      : iso === this.value
+      : hasStart && iso === this.value
         ? ` ${t('calRangeStart')}`
-        : this.rangeEnd !== '' && iso === this.rangeEnd
+        : hasEnd && iso === this.rangeEnd
           ? ` ${t('calRangeEnd')}`
           : '';
     const label = `${cellHeader} ${c.dayDisplay}${isToday ? ' ' + t('calToday') : ''}${rangeLabel}`;
