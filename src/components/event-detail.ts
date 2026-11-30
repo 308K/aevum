@@ -10,14 +10,15 @@ import '@material/web/button/text-button.js';
 import '@material/web/button/filled-button.js';
 import '@material/web/button/outlined-button.js';
 import '@material/web/iconbutton/icon-button.js';
-import type { AevumEvent, Recurrence } from '../types.js';
+import type { AevumEvent, CalendarId, DateRange, Recurrence } from '../types.js';
 import { getEvent, deleteEvent } from '../store/events.js';
 import { formatEventDateTime, weekdaySuffix } from '../utils/calendar.js';
 import { effectiveEvent } from '../utils/time-calc.js';
+import { computeDiff } from '../utils/time-calc.js';
 import { parseBoundary } from '../utils/time-calc.js';
 import { getSettings } from '../store/settings.js';
 import { resolveEventTags, tagDisplay } from '../store/tags.js';
-import { getLocale, t, formatGregorian } from '../i18n.js';
+import { getLocale, t, formatGregorian, formatNumber } from '../i18n.js';
 import { icon } from '../icons.js';
 import { toast, toastError } from './app-snackbar.js';
 import { bgImageStyle, isSafeBgImage } from '../utils/bg-image.js';
@@ -146,6 +147,13 @@ export class EventDetail extends LitElement {
       margin: 0;
       color: var(--md-sys-color-on-surface);
     }
+    .range-list {
+      grid-column: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
     .actions {
       display: flex;
       gap: 8px;
@@ -251,6 +259,10 @@ export class EventDetail extends LitElement {
     this.close();
   }
 
+  private formatRange(range: DateRange, calendar: CalendarId, locale: string): string {
+    return `${formatEventDateTime(range.start, undefined, calendar, locale)} → ${formatEventDateTime(range.end, undefined, calendar, locale)}`;
+  }
+
   render() {
     const ev = this.ev;
     const locale = getLocale();
@@ -260,13 +272,18 @@ export class EventDetail extends LitElement {
       leapMonthStrategy: s.leapMonthStrategy,
     }) : undefined;
     const recurring = ev?.recurrence && ev.recurrence !== 'none';
+    const rangeDiff = ev?.ranges?.length
+      ? computeDiff(ev, Date.now(), parseBoundary(s.dayBoundary), 'day')
+      : undefined;
     const dateLine = ev && eff
-      ? [
-          formatEventDateTime(eff.date, eff.time, eff.calendar, locale),
-          weekdaySuffix(eff.date, locale, getSettings().weekdayDisplay),
-        ]
-          .filter(Boolean)
-          .join(' ')
+      ? ev.ranges?.length
+        ? this.formatRange(ev.ranges[0], ev.calendar, locale)
+        : [
+            formatEventDateTime(eff.date, eff.time, eff.calendar, locale),
+            weekdaySuffix(eff.date, locale, getSettings().weekdayDisplay),
+          ]
+            .filter(Boolean)
+            .join(' ')
       : '';
     return html`
       <md-dialog id="detailDialog" aria-label=${ev ? ev.name : ''} @closed=${this.onDialogClosed}>
@@ -310,6 +327,15 @@ export class EventDetail extends LitElement {
                   ${recurring
                     ? html`<dt>${t('detailRecurrence')}</dt>
                         <dd>${t(REC_I18N_KEYS[ev.recurrence!])}</dd>`
+                    : null}
+                  ${ev.ranges?.length && rangeDiff
+                    ? html`<dt>${t('detailDateRanges')}</dt>
+                        <dd>${t('detailRangeCount', { count: formatNumber(ev.ranges.length) })} · ${t('detailRangeDays', { days: formatNumber(rangeDiff.segments[0]?.value ?? 0) })}</dd>
+                        <div class="range-list">
+                          ${ev.ranges.map(
+                            (range) => html`<div>${this.formatRange(range, ev.calendar, locale)}</div>`
+                          )}
+                        </div>`
                     : null}
                   <dt>${t('detailCreatedAt')}</dt>
                   <dd>${formatGregorian(new Date(ev.createdAt), true)}</dd>

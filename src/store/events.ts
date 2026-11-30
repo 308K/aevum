@@ -5,7 +5,7 @@
  */
 import type { AevumEvent } from '../types.js';
 import { migrateCalendarId } from '../types.js';
-import { effectiveEvent, parseBoundary } from '../utils/time-calc.js';
+import { effectiveEvent, parseBoundary, sanitizeDateRanges } from '../utils/time-calc.js';
 import { normalizeEventTags } from './tags.js';
 import { getSettings } from './settings.js';
 import { safePersist } from '../utils/storage.js';
@@ -26,13 +26,18 @@ function load(): AevumEvent[] {
       if (Array.isArray(parsed)) {
         // 迁移旧格式（标签为 {label,color} 对象）为标签 id 列表；
         // 同时迁移旧版历法 ID（如 'islamic' → 'islamic-umalqura'）
-        return (parsed as AevumEvent[]).map((e) => ({
-          ...e,
-          calendar: migrateCalendarId(String(e.calendar)),
-          tags: normalizeEventTags((e as AevumEvent & { tags?: unknown }).tags),
-          // 旧数据可能残留不合规的 data URL，加载时统一清洗，避免拼进 style 造成注入
-          bgImage: sanitizeBgImage(e.bgImage),
-        }));
+        return (parsed as AevumEvent[]).map((e) => {
+          const ranges = sanitizeDateRanges(e.ranges);
+          return {
+            ...e,
+            date: ranges?.[0]?.start ?? e.date,
+            ranges,
+            calendar: migrateCalendarId(String(e.calendar)),
+            tags: normalizeEventTags((e as AevumEvent & { tags?: unknown }).tags),
+            // 旧数据可能残留不合规的 data URL，加载时统一清洗，避免拼进 style 造成注入
+            bgImage: sanitizeBgImage(e.bgImage),
+          };
+        });
       }
     }
   } catch {

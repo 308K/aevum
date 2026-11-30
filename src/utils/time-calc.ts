@@ -14,7 +14,7 @@
  */
 import { Temporal, getTemporalForCalendar } from './temporal.js';
 import { temporalCalId } from './calendar.js';
-import type { AevumEvent, CalendarId, EventStatus, Granularity, DayOverflow, LeapMonthStrategy } from '../types.js';
+import type { AevumEvent, CalendarId, DateRange, EventStatus, Granularity, DayOverflow, LeapMonthStrategy } from '../types.js';
 
 const MIN_MS = 60_000;
 const DAY_MS = 86_400_000;
@@ -89,6 +89,58 @@ export interface DiffResult {
   status: EventStatus;
   segments: { unit: 'year' | 'month' | 'week' | 'day' | 'hour' | 'minute' | 'second'; value: number }[];
   totalDays: number;
+  /** 多段正数日：today 状态表示正在某个区间内累计，不应被展示层改写为固定 0 天 */
+  kind?: 'range';
+}
+
+/** 严格校验公历 ISO 日期（拒绝不存在的日期与非补零格式） */
+export function isValidISODate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  try {
+    return Temporal.PlainDate.from(value).toString() === value;
+  } catch {
+    return false;
+  }
+}
+
+/**
+  * 规范化日期段：反向区间自动交换，按开始日排序，并合并重叠或相邻段。
+  * 相邻段合并后仍表示同一段连续累计时间，同时保证不重复计数。
+  */
+export function normalizeDateRanges(input: readonly DateRange[]): DateRange[] {
+  const sorted = input
+    .filter((r) => isValidISODate(r?.start) && isValidISODate(r?.end))
+    .map((r) => r.start <= r.end ? { start: r.start, end: r.end } : { start: r.end, end: r.start })
+    .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
+  const out: DateRange[] = [];
+  for (const range of sorted) {
+    const prev = out[out.length - 1];
+    if (!prev) {
+      out.push(range);
+      continue;
+    }
+    const prevEndExclusive = Temporal.PlainDate.from(prev.end).add({ days: 1 }).toString();
+    if (range.start <= prevEndExclusive) {
+      if (range.end > prev.end) prev.end = range.end;
+    } else {
+      out.push(range);
+    }
+  }
+  return out;
+}
+
+/** 从未知备份数据清洗日期段；无有效段时返回 undefined，让事件回退为单日行为 */
+export function sanitizeDateRanges(raw: unknown): DateRange[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const candidates = raw.slice(0, 64).flatMap((item) => {
+    if (!item || typeof item !== 'object') return [];
+    const r = item as Record<string, unknown>;
+    return isValidISODate(r.start) && isValidISODate(r.end)
+      ? [{ start: r.start, end: r.end }]
+      : [];
+  });
+  const normalized = normalizeDateRanges(candidates);
+  return normalized.length ? normalized : undefined;
 }
 
 /** 本地日期 → ISO(yyyy-mm-dd) */
@@ -148,7 +200,7 @@ export function nextOccurrenceDate(
   strategy: RecurrenceStrategy = { dayOverflow: 'lastDay', leapMonthStrategy: 'nonLeap' }
 ): string {
   const r = event.recurrence;
-  if (!r || r === 'none') return event.date;
+  if (event.ranges?.length || !r || r === 'none') return event.date;
 
   const time = event.time;
   const refMoment = time ? nowTs : logicalDaySerial(nowTs, boundaryMin);
@@ -272,7 +324,7 @@ export function effectiveEvent(
   strategy?: RecurrenceStrategy
 ): AevumEvent {
   const r = event.recurrence;
-  if (!r || r === 'none') return event;
+  if (event.ranges?.length || !r || r === 'none') return event;
   const iso = nextOccurrenceDate(event, nowTs, boundaryMin, strategy);
   if (iso === event.date) return event;
   return { ...event, date: iso };
@@ -338,6 +390,35 @@ export function computeDiff(
   boundaryMin: number,
   granularity: Granularity
 ): DiffResult {
+  if (event.ranges?.length) {
+    const ranges = normalizeDateRanges(event.ranges);
+    const firstStart = ranges[0]?.start;
+    if (firstStart) {
+      const serialOf = (iso: string) => {
+        const [y, m, d] = iso.split('-').map(Number);
+        return logicalDaySerial(new Date(y, m - 1, d).getTime(), 0);
+      };
+      const nowSerial = logicalDaySerial(nowTs, boundaryMin);
+      // 首个区间尚未开始时仍是普通倒数；进入首个区间后才开始累计。
+      if (nowSerial >= serialOf(firstStart)) {
+        let elapsed = 0;
+        let active = false;
+        for (const range of ranges) {
+          const start = serialOf(range.start);
+          const endExclusive = serialOf(range.end) + 1;
+          if (nowSerial >= start && nowSerial < endExclusive) active = true;
+          elapsed += Math.max(0, Math.min(nowSerial, endExclusive) - start);
+        }
+        return {
+          status: active ? 'today' : 'past',
+          segments: [{ unit: 'day', value: elapsed }],
+          totalDays: -elapsed,
+          kind: 'range',
+        };
+      }
+    }
+  }
+
   const hasTime = Boolean(event.time);
   const target = targetTimestamp(event, boundaryMin);
 

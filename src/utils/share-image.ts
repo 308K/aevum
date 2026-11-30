@@ -319,7 +319,9 @@ export async function drawShareImage(
   ctx.fillText(statusLabel(diff), cx, statusY);
 
   // —— 大字号倒计时段 ——
-  const segments = diff.status === 'today' ? [{ value: '0', unit: t('unitDay') }] : formatSegments(diff);
+  const segments = diff.status === 'today' && diff.kind !== 'range'
+    ? [{ value: '0', unit: t('unitDay') }]
+    : formatSegments(diff);
   const segY = statusY + 300;
   let valueSize = 210;
   const minSize = 96;
@@ -368,12 +370,17 @@ export async function drawShareImage(
   const dateY = nameY + 76;
   ctx.font = `400 40px ${FONT}`;
   ctx.fillStyle = colors.onSurfaceVariant;
-  const dateText = [
-    formatEventDateTime(eff.date, eff.time, eff.calendar, getLocale()),
-    weekdaySuffix(eff.date, getLocale(), options.weekday),
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const dateText = ev.ranges?.length
+    ? [
+        formatEventDateTime(ev.ranges[0].start, undefined, ev.calendar, getLocale()),
+        formatEventDateTime(ev.ranges[0].end, undefined, ev.calendar, getLocale()),
+      ].join(' → ')
+    : [
+        formatEventDateTime(eff.date, eff.time, eff.calendar, getLocale()),
+        weekdaySuffix(eff.date, getLocale(), options.weekday),
+      ]
+      .filter(Boolean)
+      .join(' ');
   ctx.fillText(dateText, cx, dateY);
 
   // —— 标签胶囊 ——

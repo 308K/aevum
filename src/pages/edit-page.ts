@@ -14,8 +14,9 @@ import '@material/web/select/outlined-select.js';
 import '@material/web/select/select-option.js';
 import '@material/web/switch/switch.js';
 import { CALENDAR_IDS } from '../utils/calendar.js';
+import { formatEventDate } from '../utils/calendar.js';
 import { Temporal } from '../utils/temporal.js';
-import type { CalendarId, Granularity, Recurrence } from '../types.js';
+import type { CalendarId, DateRange, Granularity, Recurrence } from '../types.js';
 import { addEvent, getEvent, updateEvent } from '../store/events.js';
 import { getSettings } from '../store/settings.js';
 import { getTags, addTag, onTagsChange, tagDisplay, type TagDef } from '../store/tags.js';
@@ -23,6 +24,7 @@ import { getLocale, onLocaleChange, t } from '../i18n.js';
 import { fileToDownscaledDataURL } from '../utils/image-file.js';
 import { isImeConfirmingEnter } from '../utils/keyboard.js';
 import { bgImageStyle, isSafeBgImage, sanitizeBgImage } from '../utils/bg-image.js';
+import { normalizeDateRanges } from '../utils/time-calc.js';
 import { icon } from '../icons.js';
 import { toast, toastError } from '../components/app-snackbar.js';
 import '../components/date-calendar.js';
@@ -232,6 +234,50 @@ export class EditPage extends LitElement {
       color: var(--md-sys-color-on-surface-variant);
       margin-top: -12px;
     }
+    .range-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .range-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: 14px;
+      background: color-mix(in oklch, var(--md-sys-color-surface-container) 70%, transparent);
+    }
+    .range-item.editing {
+      border-color: var(--md-sys-color-primary);
+    }
+    .range-dates {
+      flex: 1;
+      min-width: 0;
+      color: var(--md-sys-color-on-surface);
+      font-size: 0.85rem;
+      line-height: 1.5;
+    }
+    .range-action {
+      flex: none;
+      border: 0;
+      border-radius: 50%;
+      width: 36px;
+      height: 36px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--md-sys-color-on-surface-variant);
+      background: transparent;
+      cursor: pointer;
+    }
+    .range-action:hover {
+      background: color-mix(in oklch, var(--md-sys-color-on-surface) 8%, transparent);
+    }
+    .range-action:focus-visible {
+      outline: 2px solid var(--md-sys-color-primary);
+      outline-offset: 2px;
+    }
     /* 拖拽放置区：包裹缩略图 + 按钮的区域，拖拽时高亮 */
     .bg-drop-zone {
       border-radius: 18px;
@@ -251,6 +297,12 @@ export class EditPage extends LitElement {
   @state() private name = '';
   @state() private calendar: CalendarId = getSettings().defaultCalendar;
   @state() private gregDate: Date = new Date();
+  @state() private rangeMode = false;
+  @state() private ranges: DateRange[] = [];
+  @state() private rangeStart = '';
+  @state() private rangeEnd = '';
+  @state() private editingRange = -1;
+  @state() private rangeDraftKey = 0;
   @state() private hasTime = false;
   @state() private timeValue = '09:00';
   @state() private granularity: Granularity = getSettings().defaultGranularity;
@@ -287,6 +339,12 @@ export class EditPage extends LitElement {
         this.calendar = CALENDAR_IDS.includes(ev.calendar) ? ev.calendar : getSettings().defaultCalendar;
         const [y, m, d] = ev.date.split('-').map(Number);
         this.gregDate = new Date(y, m - 1, d);
+        this.ranges = normalizeDateRanges(ev.ranges ?? []);
+        this.rangeMode = this.ranges.length > 0;
+        this.rangeStart = this.ranges[0]?.start ?? '';
+        this.rangeEnd = this.ranges[0]?.end ?? '';
+        this.editingRange = this.ranges.length ? 0 : -1;
+        this.rangeDraftKey++;
         this.hasTime = Boolean(ev.time);
         if (ev.time) this.timeValue = ev.time;
         this.granularity = ev.granularity;
@@ -302,6 +360,12 @@ export class EditPage extends LitElement {
     this.name = '';
     this.calendar = getSettings().defaultCalendar;
     this.gregDate = new Date();
+    this.rangeMode = false;
+    this.ranges = [];
+    this.rangeStart = '';
+    this.rangeEnd = '';
+    this.editingRange = -1;
+    this.rangeDraftKey++;
     this.hasTime = false;
     this.timeValue = '09:00';
     this.granularity = getSettings().defaultGranularity;
@@ -335,6 +399,64 @@ export class EditPage extends LitElement {
       this.gregDate = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
       this.requestUpdate();
     }
+  }
+
+  private resetRangeDraft() {
+    this.rangeStart = '';
+    this.rangeEnd = '';
+    this.editingRange = -1;
+    this.rangeDraftKey++;
+  }
+
+  private onRangeModeChange(enabled: boolean) {
+    this.rangeMode = enabled;
+    if (enabled) {
+      const iso = toISO(this.gregDate);
+      this.ranges = this.ranges.length ? this.ranges : [{ start: iso, end: iso }];
+      this.rangeStart = this.ranges[0].start;
+      this.rangeEnd = this.ranges[0].end;
+      this.editingRange = 0;
+      this.hasTime = false;
+      this.recurrence = 'none';
+      this.granularity = 'day';
+    } else {
+      const first = this.ranges[0]?.start;
+      if (first) this.onDatePicked(first);
+      this.resetRangeDraft();
+    }
+    this.rangeDraftKey++;
+  }
+
+  private onRangePicked(range: DateRange) {
+    this.rangeStart = range.start;
+    this.rangeEnd = range.end;
+    if (!range.end) return;
+    const [normalized] = normalizeDateRanges([range]);
+    if (!normalized) return;
+    const next = this.editingRange >= 0
+      ? this.ranges.map((r, i) => i === this.editingRange ? normalized : r)
+      : [...this.ranges, normalized];
+    this.ranges = normalizeDateRanges(next);
+    this.resetRangeDraft();
+  }
+
+  private editRange(index: number) {
+    const range = this.ranges[index];
+    if (!range) return;
+    this.rangeStart = range.start;
+    this.rangeEnd = range.end;
+    this.editingRange = index;
+    this.rangeDraftKey++;
+  }
+
+  private deleteRange(index: number) {
+    this.ranges = this.ranges.filter((_, i) => i !== index);
+    this.resetRangeDraft();
+  }
+
+  private formatRange(range: DateRange): string {
+    const locale = getLocale();
+    return `${formatEventDate(range.start, this.calendar, locale)} → ${formatEventDate(range.end, this.calendar, locale)}`;
   }
 
   /* ---------- 标签（引用全局标签库） ---------- */
@@ -480,13 +602,23 @@ export class EditPage extends LitElement {
       return;
     }
     this.nameError = '';
+    if (this.rangeMode && this.rangeStart && !this.rangeEnd) {
+      toast(t('toastRangeIncomplete'));
+      return;
+    }
+    const ranges = this.rangeMode ? normalizeDateRanges(this.ranges) : undefined;
+    if (this.rangeMode && !ranges?.length) {
+      toast(t('toastRangeRequired'));
+      return;
+    }
     const payload = {
       name,
-      date: toISO(this.gregDate),
-      time: this.hasTime ? this.timeValue : undefined,
+      date: ranges?.[0]?.start ?? toISO(this.gregDate),
+      ranges,
+      time: this.hasTime && !ranges ? this.timeValue : undefined,
       calendar: this.calendar,
-      granularity: this.granularity,
-      recurrence: this.recurrence,
+      granularity: ranges ? 'day' as const : this.granularity,
+      recurrence: ranges ? 'none' as const : this.recurrence,
       tags: this.tags,
       pinned: this.pinned,
       bgImage: sanitizeBgImage(this.bgImage),
@@ -536,16 +668,62 @@ export class EditPage extends LitElement {
           )}
         </md-outlined-select>
 
-        <div class="section-label">${t('fieldDate')}</div>
-        ${keyed(
-          this.calendar,
-          html`<date-calendar
-            .calendar=${this.calendar}
-            .value=${toISO(this.gregDate)}
-            @date-change=${(e: CustomEvent<string>) => this.onDatePicked(e.detail)}
-          ></date-calendar>`
-        )}
+        <div class="switch-row">
+          <div>
+            <div class="label">${t('fieldRangeMode')}</div>
+            <div class="hint">${t('fieldRangeModeHint')}</div>
+          </div>
+          <md-switch
+            ?selected=${this.rangeMode}
+            aria-label=${t('fieldRangeMode')}
+            @change=${(e: Event) => this.onRangeModeChange(this.switchSelected(e))}
+          ></md-switch>
+        </div>
 
+        <div class="section-label">${this.rangeMode ? t('fieldDateRanges') : t('fieldDate')}</div>
+        ${keyed(
+          `${this.calendar}:${this.rangeMode}:${this.rangeDraftKey}`,
+          this.rangeMode
+            ? html`<date-calendar
+                .calendar=${this.calendar}
+                .value=${this.rangeStart}
+                .rangeMode=${true}
+                .rangeEnd=${this.rangeEnd}
+                @range-change=${(e: CustomEvent<DateRange>) => this.onRangePicked(e.detail)}
+              ></date-calendar>`
+            : html`<date-calendar
+                .calendar=${this.calendar}
+                .value=${toISO(this.gregDate)}
+                @date-change=${(e: CustomEvent<string>) => this.onDatePicked(e.detail)}
+              ></date-calendar>`
+        )}
+        ${this.rangeMode
+          ? html`<div class="hint-text">${t('rangePickerHint')}</div>
+              <div class="range-list">
+                ${this.ranges.map((range, index) => html`
+                  <div class="range-item ${index === this.editingRange ? 'editing' : ''}">
+                    <div class="range-dates">${this.formatRange(range)}</div>
+                    <button
+                      type="button"
+                      class="range-action"
+                      aria-label=${t('actionEditRange', { index: index + 1 })}
+                      @click=${() => this.editRange(index)}
+                    >${icon('edit', 18)}</button>
+                    <button
+                      type="button"
+                      class="range-action"
+                      aria-label=${t('actionDeleteRange', { index: index + 1 })}
+                      @click=${() => this.deleteRange(index)}
+                    >${icon('delete', 18)}</button>
+                  </div>
+                `)}
+              </div>
+              <md-text-button type="button" @click=${this.resetRangeDraft}>
+                <span slot="icon" style="display:inline-flex">${icon('add', 18)}</span>${t('actionAddRange')}
+              </md-text-button>`
+          : null}
+
+        ${!this.rangeMode ? html`
         <div class="switch-row">
           <div>
             <div class="label">${t('fieldPreciseTime')}</div>
@@ -589,6 +767,7 @@ export class EditPage extends LitElement {
         ${this.recurrence !== 'none'
           ? html`<div class="hint-text">${this.recurrenceSummary()}</div>`
           : null}
+        ` : null}
 
         <div class="section-label">${t('fieldTags')}</div>
         <div class="tag-chips">

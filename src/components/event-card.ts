@@ -6,7 +6,7 @@
  */
 import { LitElement, html, css, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import type { AevumEvent, Recurrence } from '../types.js';
+import type { AevumEvent, CalendarId, DateRange, Recurrence } from '../types.js';
 import { formatEventDate, weekdaySuffix } from '../utils/calendar.js';
 import { effectiveEvent, parseBoundary, computeDiff, logicalDaySerial } from '../utils/time-calc.js';
 import { statusLabel } from '../utils/format.js';
@@ -207,6 +207,13 @@ export class EventCard extends LitElement {
     return `--tag-bg: color-mix(in oklch, ${color} 22%, var(--md-sys-color-surface-container)); --tag-fg: color-mix(in oklch, ${color} 72%, var(--md-sys-color-on-surface));`;
   }
 
+  private formatRanges(ranges: DateRange[], calendar: CalendarId): string {
+    const locale = getLocale();
+    const first = ranges[0];
+    const text = `${formatEventDate(first.start, calendar, locale)} → ${formatEventDate(first.end, calendar, locale)}`;
+    return ranges.length > 1 ? `${text} ${t('rangeMore', { count: ranges.length - 1 })}` : text;
+  }
+
   /**
    * 合成完整的可访问名称：名称 + 目标日期 + 状态与天数。
    * role=button 的 aria-label 会屏蔽全部子节点内容，
@@ -221,7 +228,7 @@ export class EventCard extends LitElement {
     // 天数摘要固定用「仅天数」粒度，跨粒度设置保持一致的读屏体验
     const diff = computeDiff(eff, Date.now(), parseBoundary(s.dayBoundary), 'day');
     const days = formatNumber(diff.segments[0]?.value ?? 0);
-    if (diff.status === 'today') {
+    if (diff.status === 'today' && diff.kind !== 'range') {
       return t('ariaCardToday', { name: this.event.name, date: dateLine });
     }
     return t('ariaCardSummary', { name: this.event.name, date: dateLine, status: statusLabel(diff), days });
@@ -234,13 +241,15 @@ export class EventCard extends LitElement {
       leapMonthStrategy: s.leapMonthStrategy,
     });
     const recurring = ev.recurrence && ev.recurrence !== 'none';
-    const dateLine = [
-      formatEventDate(ev.date, ev.calendar, getLocale()),
-      weekdaySuffix(ev.date, getLocale(), getSettings().weekdayDisplay),
-      ev.time,
-    ]
-      .filter(Boolean)
-      .join(' ');
+    const dateLine = ev.ranges?.length
+      ? this.formatRanges(ev.ranges, ev.calendar)
+      : [
+          formatEventDate(ev.date, ev.calendar, getLocale()),
+          weekdaySuffix(ev.date, getLocale(), getSettings().weekdayDisplay),
+          ev.time,
+        ]
+          .filter(Boolean)
+          .join(' ');
     this.ariaName = this.accessibleName(dateLine);
     return html`
       <div class="card">

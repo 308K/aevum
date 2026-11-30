@@ -21,6 +21,8 @@
 ### 核心功能
 
 - **倒数日**：记录重要日期，自动计算距离今天的天数（未来倒数 / 过去已历 / 今日）。
+- **多段正数日**：可在一个事件中添加多个不连续日期区间，暂停期间累计值保持不变；区间首尾日均计入，重叠或相邻区间自动合并，避免重复计数。
+- **日期区间选择器**：日历支持两次点选完成一个闭区间，反向选择自动交换，并可沿用完整键盘操作。
 - **循环事件**：支持不循环 / 每周 / 每月 / 每年，自动推算下一次发生日；可配置日不存在时的溢出策略（RFC 5545 跳过 / 月末收敛 / 次月顺延）与闰月策略（从正不从闰 / 严格闰月 / 平闰皆可）。
 - **多历法**：基于 TC39 Temporal API + `Intl`，支持公历、农历、伊斯兰历（乌姆库拉/民用/天文表算）、希伯来历、波斯历、佛历、日本和历、民国纪年、印度国家历、埃塞俄比亚历、科普特历、韩国农历、主体历共 16 种，无需重型日期库。
 - **多粒度时间展示**：天 / 天-时-分-秒 / 年月日 / 年周天 / 周天 多种呈现。
@@ -60,7 +62,7 @@
 | 日期/历法 | [TC39 Temporal API](https://tc39.es/proposal-temporal/) | 原生优先，按需回退 `temporal-polyfill` |
 | 构建 | [Vite 5](https://vitejs.dev/) + [vite-plugin-pwa](https://vite-pwa-org.netlify.app/) | 路由级代码分割 + Service Worker |
 | 语言 | [TypeScript](https://www.typescriptlang.org/) | 严格类型，`tsc --noEmit` 检查 |
-| 测试 | [Vitest](https://vitest.dev/) | 402 条断言，CI 集成 |
+| 测试 | [Vitest](https://vitest.dev/) | 412 条断言，CI 集成 |
 | 包管理 | [Bun](https://bun.sh/) | 依赖安装与脚本运行 |
 
 ### 性能优化
@@ -85,7 +87,7 @@ bun run preview    # 本地预览构建产物
 
 ## 测试
 
-项目使用 [Vitest](https://vitest.dev/) 作为自动化测试框架，402 条断言覆盖历法转换、时间计算、循环事件、主题管理、备份导入，以及 IME 回车、Esc 分级、背景图白名单与存储配额兜底等回归：
+项目使用 [Vitest](https://vitest.dev/) 作为自动化测试框架，412 条断言覆盖历法转换、时间计算、循环事件、多段日期区间累计、主题管理、备份导入，以及 IME 回车、Esc 分级、背景图白名单与存储配额兜底等回归：
 
 ```bash
 bun run test          # 单次运行全部测试
@@ -142,9 +144,10 @@ aevum/
 ├── public/
 │   ├── icons/                  # PWA 图标（SVG）
 │   └── robots.txt
-├── tests/                      # Vitest 自动化测试（345 条断言）
+├── tests/                      # Vitest 自动化测试（412 条断言）
 │   ├── setup.ts                # 测试环境垫片（localStorage / navigator / i18n）
 │   ├── calendar.test.ts        # 历法转换 / 纪元 / 差值 / 循环 / 网格 / 表头
+│   ├── date-range.test.ts      # 日期区间清洗 / 合并 / 多段累计 / 日界限
 │   ├── calendar-registry.test.ts # 历法注册表守护（清退迁移 / 无死项）
 │   ├── themes.test.ts          # 主题色增删改去重
 │   ├── backup.test.ts          # 备份导入清洗
