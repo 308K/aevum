@@ -3,9 +3,11 @@
  * 纯前端方案：所有数据仅保存在用户本机浏览器
  * 写入失败（配额溢出）时回滚内存并广播错误，保证内存/磁盘/UI 一致
  */
-import type { AevumEvent } from '../types.js';
+import type { AevumEvent, CalendarId, Granularity, Recurrence } from '../types.js';
 import { migrateCalendarId } from '../types.js';
+import { CALENDAR_IDS } from '../utils/calendar.js';
 import { effectiveEvent, parseBoundary, sanitizeDateRanges } from '../utils/time-calc.js';
+import { isValidGregorianISODate, isValidHM, isValidTimestamp } from '../utils/schema.js';
 import { normalizeEventTags } from './tags.js';
 import { getSettings } from './settings.js';
 import { safePersist } from '../utils/storage.js';
@@ -13,7 +15,53 @@ import { sanitizeBgImage } from '../utils/bg-image.js';
 
 const STORAGE_KEY = 'aevum.events.v1';
 
+const GRANULARITIES: Granularity[] = ['day', 'dhms', 'ymd', 'ywd', 'wd'];
+const RECURRENCES: Recurrence[] = ['none', 'weekly', 'monthly', 'yearly'];
+
 type Listener = (events: AevumEvent[]) => void;
+/** 导入旧格式 {label,color} 标签时由调用方决定 id，避免解析阶段提前写入标签库 */
+export type LegacyTagIdFactory = (label: string, color: string) => string;
+
+/**
+ * 将未知事件数据清洗为合法 AevumEvent。
+ * localStorage 与备份 JSON 共用此入口；非法事件返回 null，由调用方丢弃。
+ */
+export function sanitizeEventRecord(
+  raw: unknown,
+  legacyTagId?: LegacyTagIdFactory
+): AevumEvent | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const name = typeof r.name === 'string' ? r.name.trim() : '';
+  if (!name || !isValidGregorianISODate(r.date)) return null;
+
+  const ranges = sanitizeDateRanges(r.ranges);
+  const migratedCal = migrateCalendarId(String(r.calendar ?? ''));
+  const calendar: CalendarId = CALENDAR_IDS.includes(migratedCal) ? migratedCal : 'gregory';
+  const granularity = GRANULARITIES.includes(r.granularity as Granularity)
+    ? (r.granularity as Granularity)
+    : 'day';
+  const recurrence = RECURRENCES.includes(r.recurrence as Recurrence)
+    ? (r.recurrence as Recurrence)
+    : 'none';
+
+  return {
+    id: typeof r.id === 'string' && r.id
+      ? r.id
+      : `ev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+    name: name.slice(0, 80),
+    date: ranges?.[0]?.start ?? r.date,
+    ranges,
+    time: ranges ? undefined : (isValidHM(r.time) ? r.time : undefined),
+    calendar,
+    recurrence: ranges ? 'none' : recurrence,
+    granularity: ranges ? 'day' : granularity,
+    tags: normalizeEventTags(r.tags, legacyTagId).slice(0, 8),
+    pinned: r.pinned === true,
+    bgImage: sanitizeBgImage(r.bgImage),
+    createdAt: isValidTimestamp(r.createdAt) ? r.createdAt : Date.now(),
+  };
+}
 
 let events: AevumEvent[] = load();
 const listeners = new Set<Listener>();
@@ -24,20 +72,9 @@ function load(): AevumEvent[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        // 迁移旧格式（标签为 {label,color} 对象）为标签 id 列表；
-        // 同时迁移旧版历法 ID（如 'islamic' → 'islamic-umalqura'）
-        return (parsed as AevumEvent[]).map((e) => {
-          const ranges = sanitizeDateRanges(e.ranges);
-          return {
-            ...e,
-            date: ranges?.[0]?.start ?? e.date,
-            ranges,
-            calendar: migrateCalendarId(String(e.calendar)),
-            tags: normalizeEventTags((e as AevumEvent & { tags?: unknown }).tags),
-            // 旧数据可能残留不合规的 data URL，加载时统一清洗，避免拼进 style 造成注入
-            bgImage: sanitizeBgImage(e.bgImage),
-          };
-        });
+        return parsed
+          .map((e) => sanitizeEventRecord(e))
+          .filter((e): e is AevumEvent => e !== null);
       }
     }
   } catch {

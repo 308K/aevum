@@ -2,8 +2,8 @@
  * 运行时应用图标生成
  * - 复用主题系统的 M3 配色（material-color-utilities），从当前 seedColor 推导
  *   primary（图标底色）与 onPrimary（沙漏字形色），保证与界面主题完全一致
- * - 在主题应用的同时生成 SVG 并写入 favicon / apple-touch-icon，
- *   使浏览器标签图标随主题色与亮暗模式实时变化
+ * - 在主题应用的同时生成 SVG 并写入 favicon，使浏览器标签图标随主题色与亮暗模式实时变化
+ * - apple-touch-icon 保持静态 180×180 PNG：iOS 不采用 SVG data URL，动态覆盖会导致主屏图标失效
  * - 纯函数 buildAppIconSvg 不依赖 DOM，便于测试与离屏复用
  */
 import { argbFromHex, hexFromArgb, themeFromSourceColor } from '@material/material-color-utilities';
@@ -63,12 +63,11 @@ function setIconLink(rel: string, href: string): void {
 }
 
 /**
- * 将当前主题色生成的图标应用到文档：实时更新 favicon 与 apple-touch-icon。
- * 以 data URL 注入，无需任何静态资源或网络请求。
+ * 将当前主题色生成的图标应用到文档：实时更新 favicon。
+ * 以 data URL 注入，无需任何静态资源或网络请求；iOS PNG 图标保持原静态资源。
  */
 export function applyAppIcon(seedColor: string, dark: boolean): void {
   const svg = buildAppIconSvg(seedColor, { dark });
   const href = `data:image/svg+xml,${encodeURIComponent(svg)}`;
   setIconLink('icon', href);
-  setIconLink('apple-touch-icon', href);
 }

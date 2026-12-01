@@ -508,7 +508,11 @@ export class EditPage extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    if (this.hasAttribute('overlay-open')) markOverlayClosed();
+    this.dateDialog?.close('route-leave');
+    if (this.hasAttribute('overlay-open')) {
+      this.removeAttribute('overlay-open');
+      markOverlayClosed();
+    }
     this.unsubLocale?.();
     this.unsubTags?.();
     window.removeEventListener('paste', this.boundPaste);

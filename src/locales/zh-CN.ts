@@ -19,6 +19,8 @@ export const zhCN = {
   actionConfirmDelete: '删除',
   actionClose: '关闭',
   actionBack: '返回',
+  actionRetry: '重试',
+  actionReload: '重新加载',
 
   // 空状态
   emptyTitle: '还没有记录任何日子',
@@ -226,7 +228,13 @@ export const zhCN = {
   settingsSectionData: '数据',
   dataExport: '导出备份',
   dataImport: '导入备份',
-  dataHint: '导出全部事件与设置为JSON文件；导入将覆盖当前所有事件',
+  dataHint: '导出全部事件与设置为JSON文件；导入会先显示摘要，确认后覆盖当前所有事件',
+  importConfirmTitle: '导入备份',
+  importConfirmBody: '确认后将覆盖当前全部事件，并合并备份中的标签与设置。此操作无法撤销。',
+  importConfirmEvents: '{count}个事件',
+  importConfirmTags: '{count}个标签',
+  importConfirmSettings: '包含设置',
+  actionConfirmImport: '确认导入',
   buildCommitLabel: '构建版本',
   buildCommitAria: '当前部署对应的commit id：{commit}',
   toastExported: '已导出备份文件',
@@ -251,6 +259,7 @@ export const zhCN = {
   actionCopyImage: '复制图片',
   toastImageCopied: '图片已复制到剪贴板',
   toastImageCopyFailed: '复制失败，请尝试保存为图片',
+  toastImageSaveFailed: '保存失败，请稍后重试',
 
   // 保存为图片（专用页面）
   pageShareImageTitle: '保存为图片',
@@ -343,6 +352,11 @@ export const zhCN = {
 
   // 启动骨架、页面标题、存储与取色器
   bootLoading: '正在准备…',
+  bootFailed: '应用启动失败',
+  bootFailedHint: '必需的日期组件未能加载，请检查网络连接后重试',
+  routeLoading: '正在加载页面…',
+  routeLoadFailed: '页面加载失败',
+  routeLoadFailedHint: '请检查网络连接后重试',
   titleHome: 'Aevum·倒数日',
   titlePage: '{page}·{app}',
   toastStorageFull: '本地存储空间不足，本次修改未能保存',

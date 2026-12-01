@@ -51,7 +51,12 @@ import {
 import { onLocaleChange, t } from '../i18n.js';
 import { COMMIT_ID } from '../version.js';
 import { CALENDAR_IDS } from '../utils/calendar.js';
-import { exportBackup, importBackup } from '../utils/backup.js';
+import {
+  exportBackup,
+  importBackupPreview,
+  parseBackupForImport,
+  type BackupPreview,
+} from '../utils/backup.js';
 import { isImeConfirmingEnter, markOverlayOpen, markOverlayClosed } from '../utils/keyboard.js';
 import { icon } from '../icons.js';
 import { toast, toastError } from '../components/app-snackbar.js';
@@ -270,6 +275,13 @@ export class SettingsPage extends LitElement {
     .hidden-input {
       display: none;
     }
+    .import-summary {
+      margin: 8px 0 0;
+      padding-left: 20px;
+      color: var(--md-sys-color-on-surface-variant);
+      font-size: 0.88rem;
+      line-height: 1.7;
+    }
     .tag-row {
       align-items: center;
       gap: 12px;
@@ -382,6 +394,9 @@ export class SettingsPage extends LitElement {
   @query('#themeDeleteDialog') private themeDeleteDialog!: MdDialog;
   private pendingDeleteThemeId: string | null = null;
 
+  @query('#importConfirmDialog') private importConfirmDialog!: MdDialog;
+  @state() private pendingImport: BackupPreview | null = null;
+
   private unsubSettings?: () => void;
   private unsubLocale?: () => void;
   private unsubTags?: () => void;
@@ -402,6 +417,15 @@ export class SettingsPage extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    // 路由切换可能在弹窗仍打开时卸载组件；直接移除节点不会触发 md-dialog 的 closed 回调，
+    // 必须显式关闭并成对清理全局 overlay 标记，否则后续 Esc 会被误当成“弹层仍打开”。
+    this.tagDeleteDialog?.close('route-leave');
+    this.themeDeleteDialog?.close('route-leave');
+    this.importConfirmDialog?.close('route-leave');
+    if (this.hasAttribute('overlay-open')) {
+      this.removeAttribute('overlay-open');
+      markOverlayClosed();
+    }
     this.unsubSettings?.();
     this.unsubLocale?.();
     this.unsubTags?.();
@@ -542,12 +566,36 @@ export class SettingsPage extends LitElement {
     input.value = '';
     if (!file) return;
     try {
-      const count = await importBackup(file);
-      toast(t('toastImported', { count }));
+      // 只解析并展示摘要，确认后才提交 store；解析失败不会改动任何现有数据
+      this.pendingImport = await parseBackupForImport(file);
+      await this.updateComplete;
+      this.importConfirmDialog.show();
+      this.setAttribute('overlay-open', '');
+      markOverlayOpen();
     } catch (err) {
       const reason = err instanceof Error ? err.message : '';
       if (reason === 'too-large') toastError(t('toastImportTooLarge'));
-      else if (reason === 'storage-full') toastError(t('toastStorageFull'));
+      else toastError(t('toastImportFailed'));
+    }
+  }
+
+  private onImportDialogClosed() {
+    this.pendingImport = null;
+    if (!this.hasAttribute('overlay-open')) return;
+    this.removeAttribute('overlay-open');
+    markOverlayClosed();
+  }
+
+  private async confirmImport() {
+    const preview = this.pendingImport;
+    this.importConfirmDialog.close();
+    if (!preview) return;
+    try {
+      const count = await importBackupPreview(preview);
+      toast(t('toastImported', { count }));
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : '';
+      if (reason === 'storage-full') toastError(t('toastStorageFull'));
       else toastError(t('toastImportFailed'));
     }
   }
@@ -990,7 +1038,29 @@ export class SettingsPage extends LitElement {
         </div>
         <div slot="actions">
           <md-text-button @click=${() => this.themeDeleteDialog.close()}>${t('actionCancel')}</md-text-button>
-          <md-filled-button @click=${this.confirmDeleteTheme}>${t('actionConfirmDelete')}</md-text-button>
+          <md-filled-button @click=${this.confirmDeleteTheme}>${t('actionConfirmDelete')}</md-filled-button>
+        </div>
+      </md-dialog>
+
+      <md-dialog id="importConfirmDialog" @closed=${this.onImportDialogClosed}>
+        <div slot="headline">${t('importConfirmTitle')}</div>
+        <div slot="content">
+          ${t('importConfirmBody')}
+          ${this.pendingImport
+            ? html`<ul class="import-summary">
+                <li>${t('importConfirmEvents', { count: this.pendingImport.eventCount })}</li>
+                ${this.pendingImport.tagCount > 0
+                  ? html`<li>${t('importConfirmTags', { count: this.pendingImport.tagCount })}</li>`
+                  : null}
+                ${this.pendingImport.hasSettings
+                  ? html`<li>${t('importConfirmSettings')}</li>`
+                  : null}
+              </ul>`
+            : null}
+        </div>
+        <div slot="actions">
+          <md-text-button autofocus @click=${() => this.importConfirmDialog.close()}>${t('actionCancel')}</md-text-button>
+          <md-filled-button @click=${this.confirmImport}>${t('actionConfirmImport')}</md-filled-button>
         </div>
       </md-dialog>
     `;

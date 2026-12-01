@@ -19,6 +19,8 @@ export const enUS: LocaleDict = {
   actionConfirmDelete: 'Delete',
   actionClose: 'Close',
   actionBack: 'Back',
+  actionRetry: 'Retry',
+  actionReload: 'Reload',
 
   emptyTitle: 'No days recorded yet',
   emptyHint: 'Use the "Add event" button to record your first important day',
@@ -217,7 +219,13 @@ export const enUS: LocaleDict = {
   settingsSectionData: 'Data',
   dataExport: 'Export backup',
   dataImport: 'Import backup',
-  dataHint: 'Export all events and settings to a JSON file; importing replaces all current events',
+  dataHint: 'Export all events and settings to JSON; importing shows a summary before replacing current events',
+  importConfirmTitle: 'Import backup',
+  importConfirmBody: 'Confirming replaces all current events and merges the backup tags and settings. This cannot be undone.',
+  importConfirmEvents: '{count} events',
+  importConfirmTags: '{count} tags',
+  importConfirmSettings: 'Includes settings',
+  actionConfirmImport: 'Import',
   buildCommitLabel: 'Build',
   buildCommitAria: 'Commit id of the current deployment: {commit}',
   toastExported: 'Backup exported',
@@ -242,6 +250,7 @@ export const enUS: LocaleDict = {
   actionCopyImage: 'Copy image',
   toastImageCopied: 'Image copied to clipboard',
   toastImageCopyFailed: 'Copy failed, please try saving as image',
+  toastImageSaveFailed: 'Save failed, please try again',
 
   // Save as image (dedicated page)
   pageShareImageTitle: 'Save as Image',
@@ -333,6 +342,11 @@ export const enUS: LocaleDict = {
 
   // Boot skeleton, page titles, storage and color picker
   bootLoading: 'Preparing…',
+  bootFailed: 'Aevum failed to start',
+  bootFailedHint: 'The required date component could not load. Check your connection and try again.',
+  routeLoading: 'Loading page…',
+  routeLoadFailed: 'Page failed to load',
+  routeLoadFailedHint: 'Check your connection and try again.',
   titleHome: 'Aevum·Countdown Days',
   titlePage: '{page}·{app}',
   toastStorageFull: 'Not enough local storage; this change was not saved',

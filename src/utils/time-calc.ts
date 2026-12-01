@@ -14,6 +14,7 @@
  */
 import { Temporal, getTemporalForCalendar } from './temporal.js';
 import { temporalCalId } from './calendar.js';
+import { isValidGregorianISODate } from './schema.js';
 import type { AevumEvent, CalendarId, DateRange, EventStatus, Granularity, DayOverflow, LeapMonthStrategy } from '../types.js';
 
 const MIN_MS = 60_000;
@@ -95,12 +96,7 @@ export interface DiffResult {
 
 /** 严格校验公历 ISO 日期（拒绝不存在的日期与非补零格式） */
 export function isValidISODate(value: unknown): value is string {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  try {
-    return Temporal.PlainDate.from(value).toString() === value;
-  } catch {
-    return false;
-  }
+  return isValidGregorianISODate(value);
 }
 
 /**
