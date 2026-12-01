@@ -840,6 +840,28 @@ export function monthCalendarDays(
 
 /* ---------------- 展示格式化 ---------------- */
 
+/** 日期选择器大标题的短日期展示；农历保留「初一 / 廿三」等汉字日名 */
+export function formatEventHeadlineDate(
+  dateISO: string,
+  cal: CalendarId,
+  displayLocale: string,
+  withWeekday = true
+): string {
+  const [y, m, d] = dateISO.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  if (Number.isNaN(date.getTime())) return dateISO;
+  const options: Intl.DateTimeFormatOptions = {
+    weekday: withWeekday ? 'short' : undefined,
+    month: 'short',
+    day: 'numeric',
+  };
+  if (cal === 'chinese') {
+    const p = partsOf(fmt('zh-CN', 'chinese', options), date);
+    return `${p.month ?? ''}${lunarDayName(p.day ?? '')}${p.weekday ?? ''}`;
+  }
+  return fmt(displayLocale, cal, options).format(date);
+}
+
 /**
  * 事件日期的完整本地化展示。
  * 农历强制汉字并附公元纪年与干支纪年，例如：2026年 丙午年 正月十五
@@ -948,7 +970,10 @@ export function formatYearMonthHeader(
 ): string {
   // 农历始终使用中文展示（无论 UI 语言）
   if (cal === 'chinese') {
-    const ye = yearOptions('chinese', new Date(), 'zh-CN').find((e) => e.key === yearKey);
+    // 年份窗口以表头目标年为中心，避免浏览距今超过 ±SPAN_YEARS 的农历日期时丢失年份
+    const refYear = Number(yearKey.split('|')[0]);
+    const ref = Number.isFinite(refYear) ? new Date(refYear, 6, 1) : new Date();
+    const ye = yearOptions('chinese', ref, 'zh-CN').find((e) => e.key === yearKey);
     const me = monthOptions('chinese', yearKey, 'zh-CN').find((e) => e.key === monthKey);
     return `${ye?.display ?? ''} ${me?.display ?? ''}`.trim();
   }
@@ -965,7 +990,11 @@ export function formatYearMonthHeader(
     const months = monthOptions(cal, yearKey, displayLocale) as MonthEntry[];
     const me = months.find((e) => e.key === monthKey);
     if (!me) return '';
-    return fmt(displayLocale, cal, { year: 'numeric', month: 'long', era: 'short' }).format(me.firstSeen);
+    return fmt(displayLocale, cal, {
+      year: 'numeric',
+      month: 'long',
+      era: cal === 'gregory' ? undefined : 'short',
+    }).format(me.firstSeen);
   }
 
   if (cal === 'gregory' || cal === 'juche') {

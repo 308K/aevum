@@ -8,6 +8,7 @@ import { PRESET_TAGS } from '../types.js';
 import { t } from '../i18n.js';
 import type { LocaleDict } from '../locales/zh-CN.js';
 import { safePersist } from '../utils/storage.js';
+import { isValidHexColor, sanitizeTagDefs } from '../utils/schema.js';
 
 export type { TagDef } from '../types.js';
 
@@ -20,7 +21,7 @@ function load(): TagDef[] {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed as TagDef[];
+      if (Array.isArray(parsed)) return sanitizeTagDefs(parsed);
     }
   } catch {
     /* 忽略损坏数据 */
@@ -116,18 +117,24 @@ export function tagDisplay(tag: TagDef): string {
   return t(tag.label as keyof LocaleDict);
 }
 
-/** 把事件携带的标签（旧格式对象 / 新格式 id）归一化为 id 列表 */
-export function normalizeEventTags(rawTags: unknown): string[] {
+/** 把事件携带的标签（旧格式对象 / 新格式 id）归一化为 id 列表。
+ *  legacyTagId 由备份解析器提供，可在不产生 store 写入的情况下为旧格式分配最终 id；
+ *  缺省用于 localStorage 加载，同名旧标签会即时合并进当前标签库。 */
+export function normalizeEventTags(rawTags: unknown, legacyTagId?: (label: string, color: string) => string): string[] {
   if (!Array.isArray(rawTags)) return [];
   const out: string[] = [];
   for (const item of rawTags) {
     let id: string | undefined;
     if (typeof item === 'string') {
-      // 新格式：直接作为 id 保留（不存在的 id 在解析时丢弃）
+      // 新格式：直接作为 id 保留（不存在的 id 在展示时丢弃）
       id = item;
     } else if (item && typeof item === 'object' && typeof (item as { label?: unknown }).label === 'string') {
-      // 旧格式：{label,color} → 合并进标签库并返回 id（同名合并）
-      id = ensureTag(String((item as { label: string }).label), String((item as { color?: string }).color));
+      // 旧格式：{label,color}；非法颜色回退默认色，避免把外部字符串拼进 style
+      const color = isValidHexColor((item as { color?: unknown }).color)
+        ? ((item as { color: string }).color)
+        : '#5B5791';
+      const label = String((item as { label: string }).label);
+      id = legacyTagId ? legacyTagId(label, color) : ensureTag(label, color);
     }
     if (id && !out.includes(id)) out.push(id);
   }

@@ -7,16 +7,10 @@
  */
 import './styles/global.css';
 
-/* Material Web (M3) 组件注册 —— 首屏必需（Top App Bar + FAB + 主页卡片 + 事件详情弹窗） */
+/* Material Web (M3) 首屏组件注册；编辑/设置/分享图页专用控件随各自路由 chunk 注册 */
 import '@material/web/button/filled-button.js';
-import '@material/web/button/outlined-button.js';
-import '@material/web/button/text-button.js';
 import '@material/web/fab/fab.js';
 import '@material/web/iconbutton/icon-button.js';
-import '@material/web/textfield/outlined-text-field.js';
-import '@material/web/select/outlined-select.js';
-import '@material/web/select/select-option.js';
-import '@material/web/switch/switch.js';
 
 import { getSettings, onSettingsChange } from './store/settings.js';
 import { applyLocalePref, t } from './i18n.js';
@@ -42,6 +36,9 @@ bootstrapSettings();
 /* 启动骨架的文案走 i18n，避免静态 HTML 里硬编码语言 */
 const bootText = document.getElementById('boot-skeleton-text');
 if (bootText) bootText.textContent = t('bootLoading');
+const bootError = document.getElementById('boot-skeleton-error');
+const bootRetry = document.getElementById('boot-skeleton-retry') as HTMLButtonElement | null;
+bootRetry?.addEventListener('click', () => location.reload());
 
 /* PWA：注册 Service Worker（离线缓存）并开启更新检测（新版本就绪时提醒用户） */
 initUpdateWatcher();
@@ -49,12 +46,28 @@ initUpdateWatcher();
 /* PWA：捕获「安装到主屏幕」提示事件 */
 initInstall();
 
-/* 确保 Temporal polyfill 已加载（如需要），完成后才渲染应用 */
+/* 确保 Temporal polyfill 已加载（如需要），完成后才渲染应用；失败显示可恢复错误 */
+function renderApp() {
+  document.getElementById('boot-skeleton')?.remove();
+  const app = document.createElement('aevum-app');
+  document.body.append(app);
+}
+
+function showBootFailure() {
+  if (bootText) bootText.textContent = t('bootFailed');
+  if (bootError) {
+    bootError.textContent = t('bootFailedHint');
+    bootError.hidden = false;
+  }
+  if (bootRetry) {
+    bootRetry.textContent = t('actionReload');
+    bootRetry.hidden = false;
+  }
+}
+
 ensureTemporalReady()
-  .catch((err) => console.error('[Aevum] Temporal polyfill failed to load:', err))
-  .finally(() => {
-    // 渲染根组件：确保 Temporal 已就绪
-    document.getElementById('boot-skeleton')?.remove();
-    const app = document.createElement('aevum-app');
-    document.body.append(app);
+  .then(renderApp)
+  .catch((err) => {
+    console.error('[Aevum] Temporal polyfill failed to load:', err);
+    showBootFailure();
   });

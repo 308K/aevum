@@ -37,7 +37,7 @@
 
 ### 数据与隐私
 
-- **数据备份与迁移**：一键导出 / 导入 JSON 备份；导入做结构校验（禁用 `eval` / 动态执行、不注入 HTML），安全迁移数据。
+- **数据备份与迁移**：一键导出 / 导入 JSON 备份；导入前展示事件、标签与设置摘要并需用户确认，设置和事件逐字段白名单校验，提交失败自动恢复导入前快照（禁用 `eval` / 动态执行、不注入 HTML），安全迁移数据。
 - **输入加固**：事件背景图只接受 base64 位图 data URL（`src/utils/bg-image.ts` 白名单），导入与读取侧都会清洗，杜绝把外部数据拼进 `style` 造成 CSS 注入；备份导入有总大小预检。
 - **存储兜底**：`localStorage` 写入统一经 `safePersist()`，配额溢出时回滚内存、广播错误并提示用户，不会出现「内存已改、磁盘未存」。
 - **部署安全头**：`public/_headers` 为 Cloudflare Pages 提供 CSP、nosniff、Referrer-Policy 等响应头（其他平台需自行配置等价规则）。
@@ -62,7 +62,7 @@
 | 日期/历法 | [TC39 Temporal API](https://tc39.es/proposal-temporal/) | 原生优先，按需回退 `temporal-polyfill` |
 | 构建 | [Vite 5](https://vitejs.dev/) + [vite-plugin-pwa](https://vite-pwa-org.netlify.app/) | 路由级代码分割 + Service Worker |
 | 语言 | [TypeScript](https://www.typescriptlang.org/) | 严格类型，`tsc --noEmit` 检查 |
-| 测试 | [Vitest](https://vitest.dev/) | 412 条断言，CI 集成 |
+| 测试 | [Vitest](https://vitest.dev/) | 424 条断言，CI 集成 |
 | 包管理 | [Bun](https://bun.sh/) | 依赖安装与脚本运行 |
 
 ### 性能优化
@@ -71,7 +71,7 @@
 - **路由级代码分割**：编辑页、设置页、分享图页均为懒加载 chunk，首屏仅加载主页。
 - **首屏骨架**：`index.html` 内联静态骨架与 `<meta name="color-scheme" content="light dark">`，polyfill 加载期间不白屏、暗色模式不闪白。
 - **分级时钟**：秒级时钟在页面隐藏时暂停；仅「时分秒」粒度每秒刷新，其它粒度跨逻辑日才重算；第 5 张之后的卡片用 `content-visibility: auto` + `contain-intrinsic-size` 延迟渲染。
-- **构建产物**：主 chunk ~93KB gzip，polyfill chunk ~25KB gzip（按需），路由 chunk 各 5–12KB gzip。
+- **构建产物**：主 chunk ~75KB gzip，Temporal polyfill chunk ~25KB gzip（按需），路由 chunk 约 4.6–16.1KB gzip；编辑/设置专用输入控件拆为共享 chunk，仅在进入相关页面时注册与下载。
 
 ## 本地开发
 
@@ -87,7 +87,7 @@ bun run preview    # 本地预览构建产物
 
 ## 测试
 
-项目使用 [Vitest](https://vitest.dev/) 作为自动化测试框架，412 条断言覆盖历法转换、时间计算、循环事件、多段日期区间累计、主题管理、备份导入，以及 IME 回车、Esc 分级、背景图白名单与存储配额兜底等回归：
+项目使用 [Vitest](https://vitest.dev/) 作为自动化测试框架，424 条断言覆盖历法转换、时间计算、循环事件、多段日期区间累计、主题管理、备份导入与失败回滚，以及 IME 回车、Esc 分级、背景图白名单与存储配额兜底等回归：
 
 ```bash
 bun run test          # 单次运行全部测试
@@ -140,11 +140,11 @@ aevum/
 ├── tsconfig.json               # TypeScript 配置（experimentalDecorators + !useDefineForClassFields）
 ├── package.json
 ├── LICENSE
-├── .github/workflows/ci.yml   # GitHub Actions CI（typecheck + test）
+├── .github/workflows/ci.yml   # GitHub Actions CI（typecheck + test + build）
 ├── public/
-│   ├── icons/                  # PWA 图标（SVG）
+│   ├── icons/                  # PWA 图标（PNG / SVG）
 │   └── robots.txt
-├── tests/                      # Vitest 自动化测试（412 条断言）
+├── tests/                      # Vitest 自动化测试（424 条断言）
 │   ├── setup.ts                # 测试环境垫片（localStorage / navigator / i18n）
 │   ├── calendar.test.ts        # 历法转换 / 纪元 / 差值 / 循环 / 网格 / 表头
 │   ├── date-range.test.ts      # 日期区间清洗 / 合并 / 多段累计 / 日界限
@@ -215,9 +215,9 @@ main.ts ── 全局样式 / M3 组件注册 / 设置初始化 / SW 注册
 AevumApp (app.ts) ── 哈希路由
     │
     ├── #/           → home-page      （首屏，立即加载）
-    ├── #/edit       → edit-page      （懒加载）
-    ├── #/settings   → settings-page   （懒加载）
-    └── #/share      → share-image-page（懒加载）
+    ├── #/edit       → edit-page      （懒加载，失败可重试）
+    ├── #/settings   → settings-page   （懒加载，失败可重试）
+    └── #/share-image → share-image-page（懒加载，失败可重试）
 
 数据流：
     store/ ←── localStorage (aevum.events.v1 / aevum.settings.v1 / aevum.tags.v1)
@@ -235,7 +235,7 @@ AevumApp (app.ts) ── 哈希路由
 2. 点击浏览器地址栏的安装图标，或从菜单选择「安装应用」
 3. 安装后可从主屏启动，离线可用
 
-`public/icons` 同时提供 192/512 PNG（Chromium 安装与启动图）、180×180 `apple-touch-icon.png`（iOS 主屏）、独立 `purpose: maskable` 的 512 PNG（Android 自适应图标）以及 SVG favicon。新增图标后需同步 `vite.config.ts` 的 manifest `icons` 与 `includeAssets`。
+`public/icons` 同时提供 192/512 PNG（Chromium 安装与启动图）、180×180 `apple-touch-icon.png`（iOS 主屏）、独立 `purpose: maskable` 的 512 PNG（Android 自适应图标）以及 SVG favicon。运行时仅动态更新浏览器标签页 favicon，不覆盖 iOS 所需 PNG。新增图标后需同步 `vite.config.ts` 的 manifest `icons` 与 `includeAssets`。
 
 ## 贡献
 

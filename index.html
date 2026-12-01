@@ -37,6 +37,23 @@
       #boot-skeleton .sk-card:nth-of-type(3) { animation-delay: 0.15s; }
       #boot-skeleton .sk-card:nth-of-type(4) { animation-delay: 0.3s; }
       #boot-skeleton p { text-align: center; font-size: 0.85rem; opacity: 0.7; }
+      #boot-skeleton .boot-error { color: #b3261e; opacity: 1; }
+      #boot-skeleton .boot-retry {
+        display: block;
+        margin: 14px auto 0;
+        padding: 10px 22px;
+        border: 0;
+        border-radius: 999px;
+        background: #6750a4;
+        color: #ffffff;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      #boot-skeleton .boot-retry:focus-visible {
+        outline: 3px solid #6750a4;
+        outline-offset: 3px;
+      }
       @keyframes sk-pulse { 50% { opacity: 0.55; } }
       @media (prefers-reduced-motion: reduce) {
         #boot-skeleton .sk-card { animation: none; }
@@ -50,6 +67,8 @@
       <div class="sk-card"></div>
       <div class="sk-card"></div>
       <p id="boot-skeleton-text"></p>
+      <p id="boot-skeleton-error" class="boot-error" role="alert" hidden></p>
+      <button id="boot-skeleton-retry" class="boot-retry" type="button" hidden></button>
     </div>
     <noscript><p>Aevum需要启用JavaScript才能运行。Aevum requires JavaScript to run.</p></noscript>
     <script type="module" src="/src/main.ts"></script>

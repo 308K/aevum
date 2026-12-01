@@ -5,6 +5,7 @@
 import { LitElement, html, css, type PropertyValues } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import '@material/web/fab/fab.js';
+import '@material/web/button/filled-button.js';
 import '@material/web/iconbutton/icon-button.js';
 import { getSettings, onSettingsChange, updateSettings } from './store/settings.js';
 import { applyTheme } from './theme.js';
@@ -24,15 +25,15 @@ import { STORAGE_ERROR_EVENT } from './utils/storage.js';
 import './pages/home-page.js';
 import './components/app-snackbar.js';
 
-/* 非首屏页面按路由懒加载 */
-const _pageLoaders: Record<string, () => Promise<unknown>> = {
+/* 非首屏页面按路由懒加载；加载状态独立跟踪，失败后可重试 */
+type Route = 'home' | 'edit' | 'settings' | 'share-image';
+type PageLoadStatus = 'loading' | 'ready' | 'error';
+const _pageLoaders: Record<Exclude<Route, 'home'>, () => Promise<unknown>> = {
   edit: () => import('./pages/edit-page.js'),
   settings: () => import('./pages/settings-page.js'),
   'share-image': () => import('./pages/share-image-page.js'),
 };
-const _loadedPages = new Set<string>();
-
-type Route = 'home' | 'edit' | 'settings' | 'share-image';
+const _pageStatus = new Map<Exclude<Route, 'home'>, PageLoadStatus>();
 
 @customElement('aevum-app')
 export class AevumApp extends LitElement {
@@ -214,6 +215,27 @@ export class AevumApp extends LitElement {
       color: var(--md-sys-color-on-surface-variant);
       font-size: 0.9rem;
     }
+    .route-error {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 72px 24px;
+      text-align: center;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+    .route-error .error-icon {
+      color: var(--md-sys-color-error);
+    }
+    .route-error .error-title {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--md-sys-color-on-surface);
+    }
+    .route-error .error-hint {
+      font-size: 0.85rem;
+      margin-bottom: 8px;
+    }
   `;
 
   @state() private route: Route = 'home';
@@ -222,6 +244,8 @@ export class AevumApp extends LitElement {
   @state() private installDismissed = false;
   @state() private updateStatus = getUpdateState().status;
   @state() private updateDismissed = false;
+  @state() private routeLoading: Route | null = null;
+  @state() private routeError: Route | null = null;
 
   private unsubSettings?: () => void;
   private unsubLocale?: () => void;
@@ -323,17 +347,53 @@ export class AevumApp extends LitElement {
     else if (path.startsWith('#/settings')) this.route = 'settings';
     else if (path.startsWith('#/share-image')) this.route = 'share-image';
     else this.route = 'home';
-    // 懒加载非首屏页面组件
-    if (this.route !== 'home' && !_loadedPages.has(this.route)) {
-      const loader = _pageLoaders[this.route];
-      if (loader) {
-        _loadedPages.add(this.route);
-        loader().then(() => this.requestUpdate());
-      }
+
+    if (this.route === 'home') {
+      this.routeLoading = null;
+      this.routeError = null;
+    } else {
+      const status = _pageStatus.get(this.route);
+      this.routeLoading = status === 'loading' ? this.route : null;
+      this.routeError = status === 'error' ? this.route : null;
+      this.loadRoutePage(this.route);
     }
     // 路由切换时重建编辑页（保证表单按 id 重新初始化）
     this.requestUpdate();
   };
+
+  /** 懒加载非首屏页面组件；成功前不标记 ready，失败保留可重试状态 */
+  private loadRoutePage(route: Exclude<Route, 'home'>) {
+    const status = _pageStatus.get(route);
+    if (status === 'ready' || status === 'loading') return;
+    const loader = _pageLoaders[route];
+    if (!loader) return;
+    _pageStatus.set(route, 'loading');
+    if (this.route === route) this.routeLoading = route;
+    loader()
+      .then(() => {
+        _pageStatus.set(route, 'ready');
+        if (this.route === route) {
+          this.routeLoading = null;
+          this.routeError = null;
+        }
+        this.requestUpdate();
+      })
+      .catch((err) => {
+        console.error('[Aevum] Route chunk failed to load:', err);
+        _pageStatus.set(route, 'error');
+        if (this.route === route) {
+          this.routeLoading = null;
+          this.routeError = route;
+        }
+        this.requestUpdate();
+      });
+  }
+
+  private retryRouteLoad() {
+    // 动态模块首次加载失败后，浏览器会缓存同 URL 的 rejected module；
+    // 再次 import() 不会重新发请求，刷新当前 hash 路由才能可靠重取 chunk。
+    location.reload();
+  }
 
   private goHome() {
     location.hash = '#/';
@@ -377,6 +437,28 @@ export class AevumApp extends LitElement {
       return params.get('id') ? t('pageEditTitleEdit') : t('pageEditTitleNew');
     }
     return t('appName');
+  }
+
+  private renderRouteContent() {
+    if (this.route === 'home') return html`<home-page></home-page>`;
+    const route = this.route;
+    const status = _pageStatus.get(route);
+    if (status === 'ready') {
+      if (route === 'edit') return html`<edit-page></edit-page>`;
+      if (route === 'settings') return html`<settings-page></settings-page>`;
+      return html`<share-image-page></share-image-page>`;
+    }
+    if (status !== 'error') {
+      return html`<div class="page-loading" role="status">${t('routeLoading')}</div>`;
+    }
+    return html`<div class="route-error" role="alert">
+      <span class="error-icon">${icon('systemUpdate', 32)}</span>
+      <div class="error-title">${t('routeLoadFailed')}</div>
+      <div class="error-hint">${t('routeLoadFailedHint')}</div>
+      <md-filled-button @click=${this.retryRouteLoad}>
+        <span slot="icon" style="display:inline-flex">${icon('refresh', 18)}</span>${t('actionRetry')}
+      </md-filled-button>
+    </div>`;
   }
 
   render() {
@@ -437,16 +519,7 @@ export class AevumApp extends LitElement {
             </div>`
           : null}
         <div class="page" key=${this.route + location.hash}>
-          ${this.route === 'home' ? html`<home-page></home-page>` : null}
-          ${this.route === 'edit'
-            ? html`<edit-page></edit-page>`
-            : null}
-          ${this.route === 'settings'
-            ? html`<settings-page></settings-page>`
-            : null}
-          ${this.route === 'share-image'
-            ? html`<share-image-page></share-image-page>`
-            : null}
+          ${this.renderRouteContent()}
         </div>
       </main>
 

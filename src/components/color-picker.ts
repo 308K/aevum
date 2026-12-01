@@ -239,6 +239,12 @@ export class ColorPicker extends LitElement {
     this.hsv = hexToHsv(this.value);
   }
 
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    // 路由卸载不会自动走 popover 的关闭回调；直接复用 close() 成对清理窗口监听与 overlay 标记
+    this.close();
+  }
+
   updated(changed: Map<string, unknown>) {
     if (changed.has('value')) {
       const nh = normHex(this.value);

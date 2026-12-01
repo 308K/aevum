@@ -215,6 +215,16 @@ export class EventDetail extends LitElement {
     this.detailDialog.show();
   }
 
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    // 弹窗打开时路由可能直接卸载本组件；显式关闭并清理全局标记，避免 Esc 状态泄漏
+    this.detailDialog?.close('route-leave');
+    if (this.hasAttribute('overlay-open')) {
+      this.removeAttribute('overlay-open');
+      markOverlayClosed();
+    }
+  }
+
   private get ev(): AevumEvent | undefined {
     return this.eventId ? getEvent(this.eventId) : undefined;
   }

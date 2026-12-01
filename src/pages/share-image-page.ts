@@ -19,7 +19,7 @@ import { onLocaleChange, t } from '../i18n.js';
 import { icon } from '../icons.js';
 import { resolveDark } from '../theme.js';
 import { drawShareImage, saveEventShareImage, copyEventShareImageToClipboard, getBgSeedColor, type CardStyle, W, H } from '../utils/share-image.js';
-import { toast } from '../components/app-snackbar.js';
+import { toast, toastError } from '../components/app-snackbar.js';
 import '../components/color-picker.js';
 
 @customElement('share-image-page')
@@ -267,6 +267,10 @@ export class ShareImagePage extends LitElement {
 
   private unsubEvents?: () => void;
   private unsubLocale?: () => void;
+  /** 预览绘制版本号：旧异步任务返回后不得覆盖较新的预览 */
+  private previewVersion = 0;
+  private previewFrame = 0;
+  private dynSeedVersion = 0;
 
   connectedCallback() {
     super.connectedCallback();
@@ -283,6 +287,7 @@ export class ShareImagePage extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    if (this.previewFrame) cancelAnimationFrame(this.previewFrame);
     this.unsubEvents?.();
     this.unsubLocale?.();
   }
@@ -301,8 +306,18 @@ export class ShareImagePage extends LitElement {
       changed.has('weekday') ||
       changed.has('autoTheme')
     ) {
-      this.renderPreview();
+      this.schedulePreview();
     }
+  }
+
+  /** 预览重绘按帧合并；每次状态变化递增版本，丢弃过期异步任务 */
+  private schedulePreview() {
+    const version = ++this.previewVersion;
+    if (this.previewFrame) cancelAnimationFrame(this.previewFrame);
+    this.previewFrame = requestAnimationFrame(() => {
+      this.previewFrame = 0;
+      void this.renderPreview(version);
+    });
   }
 
   private get options() {
@@ -322,14 +337,16 @@ export class ShareImagePage extends LitElement {
     return this.eventId ? getEvent(this.eventId) : undefined;
   }
 
-  private async renderPreview() {
+  private async renderPreview(version: number) {
     const canvas = this.previewCanvas;
     const ev = this.selectedEvent;
     if (!canvas || !ev) return;
     try {
       await drawShareImage(canvas, ev, this.options);
+      // 等待图片/取色的旧任务后返回时，不得覆盖期间更新的预览
+      if (version !== this.previewVersion) return;
     } catch {
-      /* 环境不支持 canvas 时静默 */
+      /* 环境不支持 canvas 时保留上一帧预览 */
     }
   }
 
@@ -361,8 +378,18 @@ export class ShareImagePage extends LitElement {
 
   /** 切换事件时提取其背景图种子色（与绘制共用缓存），供开关旁的色点展示 */
   private async updateDynSeed() {
-    const src = this.selectedEvent?.bgImage;
-    this.dynSeed = src ? await getBgSeedColor(src) : null;
+    const version = ++this.dynSeedVersion;
+    const ev = this.selectedEvent;
+    const src = ev?.bgImage;
+    if (!src) {
+      this.dynSeed = null;
+      return;
+    }
+    const seed = await getBgSeedColor(src);
+    // 用户可能已切换到另一事件；只有最新任务且事件未变时才更新色点
+    if (version === this.dynSeedVersion && this.selectedEvent?.id === ev?.id) {
+      this.dynSeed = seed;
+    }
   }
 
   private onWeekdayChange(e: Event) {
@@ -385,7 +412,7 @@ export class ShareImagePage extends LitElement {
       await saveEventShareImage(ev, this.options);
       toast(t('toastImageSaved'));
     } catch {
-      /* 忽略：环境不支持导出 */
+      toastError(t('toastImageSaveFailed'));
     } finally {
       this.saving = false;
     }
@@ -408,6 +435,7 @@ export class ShareImagePage extends LitElement {
   render() {
     const ev = this.selectedEvent;
     const sorted = sortedEvents(this.events);
+    const colorDisabled = this.autoTheme && Boolean(ev?.bgImage);
     return html`
       ${this.events.length === 0
         ? html`<div class="hint">${t('shareImageNoEvents')}</div>`
@@ -437,8 +465,8 @@ export class ShareImagePage extends LitElement {
                   <div class="label">${t('shareImageThemeColor')}</div>
                   <div class="control">
                     <div
-                      class="color-row ${this.autoTheme && ev?.bgImage ? 'dimmed' : ''}"
-                      aria-disabled=${this.autoTheme && !!ev?.bgImage ? 'true' : 'false'}
+                      class="color-row ${colorDisabled ? 'dimmed' : ''}"
+                      ?inert=${colorDisabled}
                     >
                       <div class="swatches">
                         ${PRESET_SEED_COLORS.map(
@@ -448,6 +476,7 @@ export class ShareImagePage extends LitElement {
                             ?selected=${this.seedColor.toLowerCase() === c.toLowerCase()}
                             data-c=${c}
                             aria-label=${c}
+                            ?disabled=${colorDisabled}
                             @click=${this.onPreset}
                           ></button>`
                         )}

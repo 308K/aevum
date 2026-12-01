@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { ensureTemporalReady } from '../src/utils/temporal.js';
 import {
   formatEventDate,
+  formatEventHeadlineDate,
   formatWeekday,
   weekdaySuffix,
   formatYearMonthHeader,
@@ -36,6 +37,18 @@ describe('农历汉字 + 公元/干支纪年', () => {
   });
   it('2026-01-26 腊八 = 乙巳年腊月初八', () => {
     expect(formatEventDate('2026-01-26', 'chinese', 'zh-CN')).toBe('2025年 乙巳年 腊月初八');
+  });
+});
+
+describe('日期选择器短标题', () => {
+  it('农历保留汉字日名与星期', () => {
+    expect(formatEventHeadlineDate('2026-12-01', 'chinese', 'zh-CN')).toBe('十月廿三周二');
+  });
+  it('区间标题可省略星期', () => {
+    expect(formatEventHeadlineDate('2026-12-01', 'chinese', 'zh-CN', false)).toBe('十月廿三');
+  });
+  it('公历保持本地化短日期', () => {
+    expect(formatEventHeadlineDate('2026-12-01', 'gregory', 'zh-CN')).toBe('12月1日周二');
   });
 });
 
@@ -268,6 +281,12 @@ describe('日历表头年月格式化（中文）', () => {
   it('公历表头', () => {
     expect(formatYearMonthHeader('gregory', '2026', '8', 'zh-CN')).toBe('2026年8月');
   });
+  it('中文按年在前月在后排列', () => {
+    expect(formatYearMonthHeader('gregory', '2023', '11', 'zh-CN')).toBe('2023年11月');
+  });
+  it('英文保留月在前年在后的习惯', () => {
+    expect(formatYearMonthHeader('gregory', '2023', '11', 'en-US')).toBe('November 2023');
+  });
   it('伊斯兰历表头', () => {
     expect(formatYearMonthHeader('islamic-umalqura', 'islamic-umalqura|1448', 'M02', 'zh-CN')).toBe('伊斯兰历1448年2月');
   });
@@ -306,6 +325,10 @@ describe('日历表头年月格式化（中文）', () => {
   it('农历表头含干支与月名', () => {
     const cnHeader = formatYearMonthHeader('chinese', '2026|丙午', '正月', 'zh-CN');
     expect(cnHeader.includes('丙午') && cnHeader.includes('正月')).toBe(true);
+  });
+  it('农历远年表头不丢年份', () => {
+    const cnHeader = formatYearMonthHeader('chinese', '1826|丙戌', '正月', 'zh-CN');
+    expect(cnHeader.includes('1826') && cnHeader.includes('正月')).toBe(true);
   });
   it('英文表头含 August', () => {
     expect(formatYearMonthHeader('gregory', '2026', '8', 'en-US').includes('August')).toBe(true);
