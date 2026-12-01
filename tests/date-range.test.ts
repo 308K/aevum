@@ -17,7 +17,7 @@ beforeAll(async () => {
 const localAt = (y: number, m: number, d: number, h = 12, min = 0) =>
   new Date(y, m - 1, d, h, min, 0).getTime();
 
-const rangeEvent = (ranges: { start: string; end: string }[]): AevumEvent => ({
+const rangeEvent = (ranges: { start: string; end?: string }[]): AevumEvent => ({
   id: 'e_range',
   name: 'range',
   date: ranges[0]?.start ?? '2026-01-01',
@@ -132,5 +132,28 @@ describe('日期区间：多段正数日累计', () => {
     });
     expect(logicalDaySerial(localAt(2026, 1, 2, 1, 30), boundary))
       .toBe(logicalDaySerial(localAt(2026, 1, 1), boundary));
+  });
+
+  it('末段为开放区间（至今）时按普通正数日持续向后累加', () => {
+    const ev = rangeEvent([
+      { start: '2026-01-01', end: '2026-01-03' },
+      { start: '2026-03-05' },
+    ]);
+    const boundary = parseBoundary('00:00');
+    expect(computeDiff(ev, localAt(2026, 3, 5), boundary, 'day')).toMatchObject({
+      status: 'today',
+      kind: 'range',
+      segments: [{ unit: 'day', value: 3 }],
+    });
+    expect(computeDiff(ev, localAt(2026, 3, 10), boundary, 'day')).toMatchObject({
+      status: 'today',
+      kind: 'range',
+      segments: [{ unit: 'day', value: 8 }],
+    });
+    expect(normalizeDateRanges([
+      { start: '2026-03-01', end: '2026-03-04' },
+      { start: '2026-03-05' },
+      { start: '2026-03-10', end: '2026-03-12' },
+    ])).toEqual([{ start: '2026-03-01' }]);
   });
 });

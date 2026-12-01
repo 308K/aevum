@@ -131,6 +131,7 @@ export const enUS: LocaleDict = {
   elapsedPrefix: 'Since',
   todayBadge: 'Today',
   rangeMore: '+{count} more ranges',
+  rangeOngoing: 'Present',
 
   detailTargetDate: 'Target date',
   detailDateRanges: 'Count-up ranges',

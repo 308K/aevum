@@ -137,6 +137,7 @@ export const zhCN = {
   elapsedPrefix: '已过',
   todayBadge: '今天',
   rangeMore: '另{count}段',
+  rangeOngoing: '至今',
 
   // 详情弹窗
   detailTargetDate: '目标日期',

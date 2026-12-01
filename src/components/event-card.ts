@@ -210,7 +210,8 @@ export class EventCard extends LitElement {
   private formatRanges(ranges: DateRange[], calendar: CalendarId): string {
     const locale = getLocale();
     const first = ranges[0];
-    const text = `${formatEventDate(first.start, calendar, locale)} → ${formatEventDate(first.end, calendar, locale)}`;
+    const endText = first.end ? formatEventDate(first.end, calendar, locale) : t('rangeOngoing');
+    const text = `${formatEventDate(first.start, calendar, locale)} → ${endText}`;
     return ranges.length > 1 ? `${text} ${t('rangeMore', { count: ranges.length - 1 })}` : text;
   }
 

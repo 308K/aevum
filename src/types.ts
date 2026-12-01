@@ -61,10 +61,11 @@ export interface TagDef {
   preset?: boolean;
 }
 
-/** 闭区间日期段（公历 ISO：yyyy-mm-dd，开始与结束日均计入） */
+/** 日期段（公历 ISO：yyyy-mm-dd，首尾日均计入；end 缺省表示「至今」持续正数累计） */
 export interface DateRange {
   start: string;
-  end: string;
+  /** 结束日；缺省表示开放区间「至今」，像普通正数日一样向后持续累加 */
+  end?: string;
 }
 
 /** 倒数日事件 */

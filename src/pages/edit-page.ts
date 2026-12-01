@@ -341,7 +341,7 @@ export class EditPage extends LitElement {
         this.ranges = normalizeDateRanges(ev.ranges ?? []);
         this.rangeMode = this.ranges.length > 0;
         this.rangeStart = this.ranges[0]?.start ?? '';
-        this.rangeEnd = this.ranges[0]?.end ?? '';
+        this.rangeEnd = this.ranges[0] ? (this.ranges[0].end ?? this.todayISO()) : '';
         this.editingRange = this.ranges.length ? 0 : -1;
         this.hasTime = Boolean(ev.time);
         if (ev.time) this.timeValue = ev.time;
@@ -400,6 +400,10 @@ export class EditPage extends LitElement {
 
   private static readonly MAX_RANGES = 64;
 
+  private todayISO(): string {
+    return toISO(new Date());
+  }
+
   private resetRangeDraft() {
     this.rangeStart = '';
     this.rangeEnd = '';
@@ -409,10 +413,14 @@ export class EditPage extends LitElement {
   private onRangeModeChange(enabled: boolean) {
     this.rangeMode = enabled;
     if (enabled) {
-      const iso = toISO(this.gregDate);
-      this.ranges = this.ranges.length ? this.ranges : [{ start: iso, end: iso }];
+      const today = this.todayISO();
+      const rawIso = toISO(this.gregDate);
+      const iso = rawIso > today ? today : rawIso;
+      if (!this.ranges.length) {
+        this.ranges = iso === today ? [{ start: iso }] : [{ start: iso, end: iso }];
+      }
       this.rangeStart = this.ranges[0].start;
-      this.rangeEnd = this.ranges[0].end;
+      this.rangeEnd = this.ranges[0].end ?? today;
       this.editingRange = 0;
       this.hasTime = false;
       this.recurrence = 'none';
@@ -425,10 +433,17 @@ export class EditPage extends LitElement {
   }
 
   private onRangePicked(range: DateRange) {
+    const today = this.todayISO();
+    if (range.start > today) return;
     this.rangeStart = range.start;
-    this.rangeEnd = range.end;
+    this.rangeEnd = range.end ?? '';
     if (!range.end) return;
-    const [normalized] = normalizeDateRanges([range]);
+    const clampedEnd = range.end > today ? today : range.end;
+    // 结束日选到「今天」时视为开放区间（至今），后续按普通正数日持续向后累加
+    const picked: DateRange = clampedEnd === today
+      ? { start: range.start }
+      : { start: range.start, end: clampedEnd };
+    const [normalized] = normalizeDateRanges([picked]);
     if (!normalized) return;
     const next = this.editingRange >= 0
       ? this.ranges.map((r, i) => i === this.editingRange ? normalized : r)
@@ -441,12 +456,12 @@ export class EditPage extends LitElement {
     }
     this.ranges = merged;
     const activeIndex = merged.findIndex(
-      (r) => r.start <= normalized.start && r.end >= normalized.end
+      (r) => r.start <= normalized.start && (r.end === undefined || (normalized.end !== undefined && r.end >= normalized.end))
     );
     if (activeIndex >= 0) {
       this.editingRange = activeIndex;
       this.rangeStart = merged[activeIndex].start;
-      this.rangeEnd = merged[activeIndex].end;
+      this.rangeEnd = merged[activeIndex].end ?? today;
     } else {
       this.resetRangeDraft();
     }
@@ -456,7 +471,7 @@ export class EditPage extends LitElement {
     const range = this.ranges[index];
     if (!range) return;
     this.rangeStart = range.start;
-    this.rangeEnd = range.end;
+    this.rangeEnd = range.end ?? this.todayISO();
     this.editingRange = index;
   }
 
@@ -467,7 +482,8 @@ export class EditPage extends LitElement {
 
   private formatRange(range: DateRange): string {
     const locale = getLocale();
-    return `${formatEventDate(range.start, this.calendar, locale)} → ${formatEventDate(range.end, this.calendar, locale)}`;
+    const endText = range.end ? formatEventDate(range.end, this.calendar, locale) : t('rangeOngoing');
+    return `${formatEventDate(range.start, this.calendar, locale)} → ${endText}`;
   }
 
   /* ---------- 标签（引用全局标签库） ---------- */
@@ -704,6 +720,7 @@ export class EditPage extends LitElement {
                 .value=${this.rangeStart}
                 .rangeMode=${true}
                 .rangeEnd=${this.rangeEnd}
+                .maxDate=${this.todayISO()}
                 @range-change=${(e: CustomEvent<DateRange>) => this.onRangePicked(e.detail)}
               ></date-calendar>`
             : html`<date-calendar

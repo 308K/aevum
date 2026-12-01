@@ -279,6 +279,13 @@ export class DateCalendar extends LitElement {
     .day.muted {
       color: color-mix(in oklch, var(--md-sys-color-on-surface) 42%, transparent);
     }
+    .day.disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+    .day.disabled:hover {
+      background: transparent;
+    }
     .day.today {
       box-shadow: inset 0 0 0 1.5px var(--md-sys-color-primary);
       font-weight: 600;
@@ -464,6 +471,8 @@ export class DateCalendar extends LitElement {
   @property({ type: Boolean }) rangeMode = false;
   /** 区间结束日；空串表示正在等待第二次选择 */
   @property({ type: String }) rangeEnd = '';
+  /** 可选最大公历 ISO 日期（yyyy-mm-dd）；超过该日期的格子禁用不可选 */
+  @property({ type: String }) maxDate = '';
 
   /** 区间模式下等待第二次选择时的悬停/聚焦预览日期 */
   @state() private hoverIso = '';
@@ -745,6 +754,7 @@ export class DateCalendar extends LitElement {
 
   private pickDay(d: Date) {
     const iso = toISO(d);
+    if (this.maxDate && iso > this.maxDate) return;
     this.focusKey = iso;
     if (!this.rangeMode) {
       this.emit(d);
@@ -1513,19 +1523,22 @@ export class DateCalendar extends LitElement {
           ? ` ${t('calRangeEnd')}`
           : '';
     const label = `${cellHeader} ${c.dayDisplay}${isToday ? ' ' + t('calToday') : ''}${rangeLabel}`;
-    const previewActive = isCurrent && this.rangeMode && this.value !== '' && this.rangeEnd === '';
+    const isDisabled = this.maxDate !== '' && iso > this.maxDate;
+    const previewActive = !isDisabled && isCurrent && this.rangeMode && this.value !== '' && this.rangeEnd === '';
     return html`<button
-      class="day ${muted ? 'muted' : ''} ${isEndpoint || isSingleSelected ? 'selected' : ''} ${isInRange || isInPreview ? 'in-range' : ''} ${isToday ? 'today' : ''}"
+      class="day ${muted ? 'muted' : ''} ${isDisabled ? 'disabled' : ''} ${isEndpoint || isSingleSelected ? 'selected' : ''} ${isInRange || isInPreview ? 'in-range' : ''} ${isToday ? 'today' : ''}"
       type="button"
       role="gridcell"
       data-iso=${iso}
       tabindex=${isCurrent && iso === fk ? '0' : '-1'}
+      ?disabled=${isDisabled}
+      aria-disabled=${isDisabled ? 'true' : nothing}
       aria-selected=${isSel ? 'true' : 'false'}
       aria-pressed=${this.rangeMode ? (isEndpoint ? 'true' : 'false') : nothing}
       aria-label=${label}
       @mouseenter=${previewActive ? () => { this.hoverIso = iso; } : nothing}
       @focus=${previewActive ? () => { this.hoverIso = iso; } : nothing}
-      @click=${isCurrent ? () => this.pickDay(c.greg) : nothing}
+      @click=${!isDisabled && isCurrent ? () => this.pickDay(c.greg) : nothing}
     >
       ${c.dayDisplay}
     </button>`;

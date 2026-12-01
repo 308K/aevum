@@ -109,9 +109,19 @@ export function isValidISODate(value: unknown): value is string {
   */
 export function normalizeDateRanges(input: readonly DateRange[]): DateRange[] {
   const sorted = input
-    .filter((r) => isValidISODate(r?.start) && isValidISODate(r?.end))
-    .map((r) => r.start <= r.end ? { start: r.start, end: r.end } : { start: r.end, end: r.start })
-    .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
+    .filter((r) => isValidISODate(r?.start) && (r.end === undefined || isValidISODate(r.end)))
+    .map((r): DateRange => {
+      if (r.end === undefined) return { start: r.start };
+      return r.start <= r.end ? { start: r.start, end: r.end } : { start: r.end, end: r.start };
+    })
+    .sort((a, b) => {
+      const s = a.start.localeCompare(b.start);
+      if (s !== 0) return s;
+      if (a.end === b.end) return 0;
+      if (a.end === undefined) return 1;
+      if (b.end === undefined) return -1;
+      return a.end.localeCompare(b.end);
+    });
   const out: DateRange[] = [];
   for (const range of sorted) {
     const prev = out[out.length - 1];
@@ -119,9 +129,15 @@ export function normalizeDateRanges(input: readonly DateRange[]): DateRange[] {
       out.push(range);
       continue;
     }
+    // 前一段已是「至今」开放区间，后续任意区间均已被覆盖
+    if (prev.end === undefined) continue;
     const prevEndExclusive = Temporal.PlainDate.from(prev.end).add({ days: 1 }).toString();
     if (range.start <= prevEndExclusive) {
-      if (range.end > prev.end) prev.end = range.end;
+      if (range.end === undefined) {
+        delete prev.end;
+      } else if (range.end > prev.end) {
+        prev.end = range.end;
+      }
     } else {
       out.push(range);
     }
@@ -132,12 +148,12 @@ export function normalizeDateRanges(input: readonly DateRange[]): DateRange[] {
 /** 从未知备份数据清洗日期段；无有效段时返回 undefined，让事件回退为单日行为 */
 export function sanitizeDateRanges(raw: unknown): DateRange[] | undefined {
   if (!Array.isArray(raw)) return undefined;
-  const candidates = raw.slice(0, 64).flatMap((item) => {
+  const candidates = raw.slice(0, 64).flatMap((item): DateRange[] => {
     if (!item || typeof item !== 'object') return [];
     const r = item as Record<string, unknown>;
-    return isValidISODate(r.start) && isValidISODate(r.end)
-      ? [{ start: r.start, end: r.end }]
-      : [];
+    if (!isValidISODate(r.start)) return [];
+    if (r.end === undefined || r.end === null || r.end === '') return [{ start: r.start }];
+    return isValidISODate(r.end) ? [{ start: r.start, end: r.end }] : [];
   });
   const normalized = normalizeDateRanges(candidates);
   return normalized.length ? normalized : undefined;
@@ -405,9 +421,16 @@ export function computeDiff(
         let active = false;
         for (const range of ranges) {
           const start = serialOf(range.start);
-          const endExclusive = serialOf(range.end) + 1;
-          if (nowSerial >= start && nowSerial < endExclusive) active = true;
-          elapsed += Math.max(0, Math.min(nowSerial, endExclusive) - start);
+          if (range.end === undefined) {
+            if (nowSerial >= start) {
+              active = true;
+              elapsed += nowSerial - start;
+            }
+          } else {
+            const endExclusive = serialOf(range.end) + 1;
+            if (nowSerial >= start && nowSerial < endExclusive) active = true;
+            elapsed += Math.max(0, Math.min(nowSerial, endExclusive) - start);
+          }
         }
         return {
           status: active ? 'today' : 'past',

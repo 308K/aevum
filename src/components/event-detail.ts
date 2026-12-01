@@ -260,7 +260,8 @@ export class EventDetail extends LitElement {
   }
 
   private formatRange(range: DateRange, calendar: CalendarId, locale: string): string {
-    return `${formatEventDateTime(range.start, undefined, calendar, locale)} → ${formatEventDateTime(range.end, undefined, calendar, locale)}`;
+    const endText = range.end ? formatEventDateTime(range.end, undefined, calendar, locale) : t('rangeOngoing');
+    return `${formatEventDateTime(range.start, undefined, calendar, locale)} → ${endText}`;
   }
 
   render() {

@@ -370,9 +370,12 @@ export async function drawShareImage(
   const dateY = nameY + 76;
   const dateText = ev.ranges?.length
     ? (() => {
+        const endText = ev.ranges[0].end
+          ? formatEventDateTime(ev.ranges[0].end, undefined, ev.calendar, getLocale())
+          : t('rangeOngoing');
         const base = [
           formatEventDateTime(ev.ranges[0].start, undefined, ev.calendar, getLocale()),
-          formatEventDateTime(ev.ranges[0].end, undefined, ev.calendar, getLocale()),
+          endText,
         ].join(' → ');
         return ev.ranges.length > 1
           ? `${base} ${t('rangeMore', { count: ev.ranges.length - 1 })}`
