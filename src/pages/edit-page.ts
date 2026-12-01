@@ -6,15 +6,14 @@
  */
 import { LitElement, html, css } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
-import { customElement, state } from 'lit/decorators.js';
+import { customElement, query, state } from 'lit/decorators.js';
 import '@material/web/button/filled-button.js';
 import '@material/web/button/text-button.js';
 import '@material/web/textfield/outlined-text-field.js';
 import '@material/web/select/outlined-select.js';
 import '@material/web/select/select-option.js';
 import '@material/web/switch/switch.js';
-import { CALENDAR_IDS } from '../utils/calendar.js';
-import { formatEventDate } from '../utils/calendar.js';
+import { CALENDAR_IDS, formatEventDate, formatEventHeadlineDate } from '../utils/calendar.js';
 import { Temporal } from '../utils/temporal.js';
 import type { CalendarId, DateRange, Granularity, Recurrence } from '../types.js';
 import { addEvent, getEvent, updateEvent } from '../store/events.js';
@@ -22,7 +21,7 @@ import { getSettings } from '../store/settings.js';
 import { getTags, addTag, onTagsChange, tagDisplay, type TagDef } from '../store/tags.js';
 import { getLocale, onLocaleChange, t } from '../i18n.js';
 import { fileToDownscaledDataURL } from '../utils/image-file.js';
-import { isImeConfirmingEnter } from '../utils/keyboard.js';
+import { isImeConfirmingEnter, markOverlayClosed, markOverlayOpen } from '../utils/keyboard.js';
 import { bgImageStyle, isSafeBgImage, sanitizeBgImage } from '../utils/bg-image.js';
 import { normalizeDateRanges } from '../utils/time-calc.js';
 import { icon } from '../icons.js';
@@ -133,6 +132,135 @@ export class EditPage extends LitElement {
       font-weight: 600;
       color: var(--md-sys-color-on-surface-variant);
       margin-bottom: -10px;
+    }
+    .date-field {
+      position: relative;
+      display: flex;
+      align-items: center;
+      width: 100%;
+      min-height: 56px;
+      box-sizing: border-box;
+      padding: 16px 52px 12px 16px;
+      border: 1px solid var(--md-sys-color-outline);
+      border-radius: 4px;
+      background: transparent;
+      color: var(--md-sys-color-on-surface);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .date-field:hover {
+      border-color: var(--md-sys-color-on-surface);
+    }
+    .date-field:focus-visible {
+      border-color: var(--md-sys-color-primary);
+      outline: 2px solid var(--md-sys-color-primary);
+      outline-offset: 1px;
+    }
+    .date-field-label {
+      position: absolute;
+      top: -8px;
+      left: 12px;
+      padding: 0 4px;
+      background: var(--md-sys-color-surface);
+      color: var(--md-sys-color-on-surface-variant);
+      font-size: 0.75rem;
+      line-height: 16px;
+    }
+    .date-field:focus-visible .date-field-label {
+      color: var(--md-sys-color-primary);
+    }
+    .date-field-value {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 1rem;
+      line-height: 24px;
+    }
+    .date-field-icon {
+      position: absolute;
+      right: 16px;
+      display: inline-flex;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+    .date-dialog {
+      width: 360px;
+      max-width: calc(100vw - 32px);
+      max-height: calc(100dvh - 32px);
+      box-sizing: border-box;
+      padding: 0;
+      border: 0;
+      border-radius: 28px;
+      overflow: auto;
+      background: var(--md-sys-color-surface-container-high);
+      color: var(--md-sys-color-on-surface);
+      box-shadow:
+        0 3px 6px color-mix(in oklch, var(--md-sys-color-shadow) 18%, transparent),
+        0 12px 24px color-mix(in oklch, var(--md-sys-color-shadow) 20%, transparent);
+    }
+    .date-dialog:modal {
+      overscroll-behavior: contain;
+    }
+    .date-dialog::backdrop {
+      overflow: hidden;
+      overscroll-behavior: contain;
+      background: color-mix(in oklch, var(--md-sys-color-scrim) 32%, transparent);
+    }
+    .date-picker-header {
+      display: flex;
+      flex-direction: column;
+      height: 128px;
+      box-sizing: border-box;
+      padding: 16px 24px 12px;
+    }
+    .date-picker-supporting {
+      color: var(--md-sys-color-on-surface-variant);
+      font-size: 0.875rem;
+      font-weight: 500;
+      line-height: 20px;
+    }
+    .date-picker-headline {
+      min-width: 0;
+      margin: 40px 0 0;
+      overflow: hidden;
+      color: var(--md-sys-color-on-surface);
+      font-size: 2rem;
+      font-weight: 400;
+      line-height: 40px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .date-picker-headline.range {
+      font-size: 1.75rem;
+    }
+    .date-picker-divider {
+      height: 1px;
+      background: var(--md-sys-color-outline-variant);
+    }
+    .date-picker-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      height: 60px;
+      box-sizing: border-box;
+      padding: 8px 12px 12px;
+    }
+    .date-picker-actions md-text-button {
+      --md-text-button-label-text-color: var(--md-sys-color-primary);
+    }
+    @media (max-width: 380px) {
+      .date-dialog {
+        max-width: calc(100vw - 24px);
+      }
+      .date-picker-header {
+        padding-left: 20px;
+        padding-right: 20px;
+      }
+      .date-picker-headline {
+        font-size: 1.75rem;
+      }
     }
     .tag-chips {
       display: flex;
@@ -293,6 +421,10 @@ export class EditPage extends LitElement {
     }
   `;
 
+  @query('#dateDialog') private dateDialog!: HTMLDialogElement;
+  @state() private draftDate = '';
+  @state() private draftRangeStart = '';
+  @state() private draftRangeEnd = '';
   @state() private editId: string | null = null;
   @state() private name = '';
   @state() private calendar: CalendarId = getSettings().defaultCalendar;
@@ -376,6 +508,7 @@ export class EditPage extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    if (this.hasAttribute('overlay-open')) markOverlayClosed();
     this.unsubLocale?.();
     this.unsubTags?.();
     window.removeEventListener('paste', this.boundPaste);
@@ -396,6 +529,58 @@ export class EditPage extends LitElement {
       this.gregDate = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
       this.requestUpdate();
     }
+  }
+
+  private dateFieldValue(): string {
+    const locale = getLocale();
+    if (!this.rangeMode) return formatEventDate(toISO(this.gregDate), this.calendar, locale);
+    if (!this.rangeStart) return t('calSelectDateRange');
+    const start = formatEventDate(this.rangeStart, this.calendar, locale);
+    const end = this.rangeEnd ? formatEventDate(this.rangeEnd, this.calendar, locale) : '…';
+    return `${start} → ${end}`;
+  }
+
+  private headlineDate(iso: string, withWeekday = true): string {
+    return formatEventHeadlineDate(iso, this.calendar, getLocale(), withWeekday);
+  }
+
+  private pickerHeadline(): string {
+    if (!this.rangeMode) return this.headlineDate(this.draftDate || toISO(this.gregDate));
+    if (!this.draftRangeStart) return t('calSelectDateRange');
+    const start = this.headlineDate(this.draftRangeStart, false);
+    const end = this.draftRangeEnd ? this.headlineDate(this.draftRangeEnd, false) : '…';
+    return `${start} – ${end}`;
+  }
+
+  private async openDatePicker() {
+    if (this.dateDialog.open) return;
+    this.draftDate = toISO(this.gregDate);
+    this.draftRangeStart = this.rangeStart;
+    this.draftRangeEnd = this.rangeEnd;
+    await this.updateComplete;
+    this.dateDialog.showModal();
+    this.setAttribute('overlay-open', '');
+    markOverlayOpen();
+  }
+
+  private closeDatePicker() {
+    this.dateDialog.close();
+  }
+
+  private confirmDatePicker() {
+    if (this.rangeMode) {
+      if (!this.draftRangeStart || !this.draftRangeEnd) return;
+      this.onRangePicked({ start: this.draftRangeStart, end: this.draftRangeEnd });
+    } else if (this.draftDate) {
+      this.onDatePicked(this.draftDate);
+    }
+    this.closeDatePicker();
+  }
+
+  private onDateDialogClosed() {
+    if (!this.hasAttribute('overlay-open')) return;
+    this.removeAttribute('overlay-open');
+    markOverlayClosed();
   }
 
   private static readonly MAX_RANGES = 64;
@@ -473,6 +658,7 @@ export class EditPage extends LitElement {
     this.rangeStart = range.start;
     this.rangeEnd = range.end ?? this.todayISO();
     this.editingRange = index;
+    void this.openDatePicker();
   }
 
   private deleteRange(index: number) {
@@ -711,24 +897,60 @@ export class EditPage extends LitElement {
           ></md-switch>
         </div>
 
-        <div class="section-label">${this.rangeMode ? t('fieldDateRanges') : t('fieldDate')}</div>
-        ${keyed(
-          `${this.calendar}:${this.rangeMode}`,
-          this.rangeMode
-            ? html`<date-calendar
-                .calendar=${this.calendar}
-                .value=${this.rangeStart}
-                .rangeMode=${true}
-                .rangeEnd=${this.rangeEnd}
-                .maxDate=${this.todayISO()}
-                @range-change=${(e: CustomEvent<DateRange>) => this.onRangePicked(e.detail)}
-              ></date-calendar>`
-            : html`<date-calendar
-                .calendar=${this.calendar}
-                .value=${toISO(this.gregDate)}
-                @date-change=${(e: CustomEvent<string>) => this.onDatePicked(e.detail)}
-              ></date-calendar>`
-        )}
+        <button
+          type="button"
+          class="date-field"
+          aria-haspopup="dialog"
+          aria-controls="dateDialog"
+          @click=${this.openDatePicker}
+        >
+          <span class="date-field-label">${this.rangeMode ? t('fieldDateRanges') : t('fieldDate')}</span>
+          <span class="date-field-value">${this.dateFieldValue()}</span>
+          <span class="date-field-icon">${icon('event', 24)}</span>
+        </button>
+        <dialog
+          id="dateDialog"
+          class="date-dialog"
+          aria-labelledby="datePickerTitle"
+          closedby="any"
+          @close=${this.onDateDialogClosed}
+        >
+          <div class="date-picker-header">
+            <div class="date-picker-supporting">${this.rangeMode ? t('calSelectDateRange') : t('calSelectDate')}</div>
+            <h1 class="date-picker-headline ${this.rangeMode ? 'range' : ''}" id="datePickerTitle">
+              ${this.pickerHeadline()}
+            </h1>
+          </div>
+          <div class="date-picker-divider"></div>
+          ${keyed(
+            `${this.calendar}:${this.rangeMode}`,
+            this.rangeMode
+              ? html`<date-calendar
+                  .calendar=${this.calendar}
+                  .value=${this.draftRangeStart}
+                  .rangeMode=${true}
+                  .rangeEnd=${this.draftRangeEnd}
+                  .maxDate=${this.todayISO()}
+                  @range-change=${(e: CustomEvent<DateRange>) => {
+                    this.draftRangeStart = e.detail.start;
+                    this.draftRangeEnd = e.detail.end ?? '';
+                  }}
+                ></date-calendar>`
+              : html`<date-calendar
+                  .calendar=${this.calendar}
+                  .value=${this.draftDate}
+                  @date-change=${(e: CustomEvent<string>) => (this.draftDate = e.detail)}
+                ></date-calendar>`
+          )}
+          <div class="date-picker-actions">
+            <md-text-button type="button" @click=${this.closeDatePicker}>${t('actionCancel')}</md-text-button>
+            <md-text-button
+              type="button"
+              ?disabled=${this.rangeMode && (!this.draftRangeStart || !this.draftRangeEnd)}
+              @click=${this.confirmDatePicker}
+            >${t('actionOK')}</md-text-button>
+          </div>
+        </dialog>
         ${this.rangeMode
           ? html`<div class="hint-text">${t('rangePickerHint')}</div>
               <div class="range-list">
@@ -750,7 +972,10 @@ export class EditPage extends LitElement {
                   </div>
                 `)}
               </div>
-              <md-text-button type="button" @click=${this.resetRangeDraft}>
+              <md-text-button type="button" @click=${() => {
+                this.resetRangeDraft();
+                void this.openDatePicker();
+              }}>
                 <span slot="icon" style="display:inline-flex">${icon('add', 18)}</span>${t('actionAddRange')}
               </md-text-button>`
           : null}

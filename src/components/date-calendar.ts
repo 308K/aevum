@@ -52,11 +52,7 @@ interface PanelData extends YearMonth {
   cells: CalDayCell[];
   /** 按 7 列切分后的行；null 为空白占位 */
   rows: ({ cell: CalDayCell; muted: boolean } | null)[][];
-  /** 表头年份展示（可能含「干支年」等额外文字，内部含空格，不可按空格拆分） */
-  yearDisplay: string;
-  /** 表头月份展示 */
-  monthDisplay: string;
-  /** 读屏标签：年月标题拼接 */
+  /** 本地化的年月标题 */
   label: string;
   /** 是否为当前视图月（决定 tabindex / aria / inert） */
   isCurrent: boolean;
@@ -117,65 +113,68 @@ export class DateCalendar extends LitElement {
   static styles = css`
     :host {
       display: block;
+      width: 100%;
       text-autospace: normal;
     }
     .picker {
-      border: 1px solid var(--md-sys-color-outline-variant);
-      border-radius: 16px;
-      background: color-mix(in oklch, var(--md-sys-color-surface-container) 55%, transparent);
-      padding: 14px;
+      background: transparent;
     }
     .header {
       display: flex;
       align-items: center;
-      gap: 2px;
-      margin-bottom: 8px;
+      height: 56px;
+      box-sizing: border-box;
+      gap: 0;
+      margin: 0;
+      padding: 4px 12px 4px 24px;
     }
     .title-group {
       flex: 1;
       min-width: 0;
       display: flex;
       align-items: center;
-      justify-content: center;
-      gap: 2px;
+      justify-content: flex-start;
     }
     .title-btn {
       display: inline-flex;
       align-items: center;
-      gap: 2px;
+      gap: 4px;
+      min-width: 0;
+      height: 40px;
+      box-sizing: border-box;
       border: none;
-      border-radius: 8px;
+      border-radius: 999px;
       background: transparent;
-      color: var(--md-sys-color-on-surface);
+      color: var(--md-sys-color-on-surface-variant);
       font: inherit;
-      font-size: 0.95rem;
-      font-weight: 600;
+      font-size: 0.875rem;
+      font-weight: 500;
+      line-height: 20px;
       cursor: pointer;
-      padding: 4px 8px;
+      padding: 0 10px 0 12px;
       transition: background 0.15s ease;
+    }
+    .title-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
       white-space: nowrap;
     }
     .title-btn:hover {
-      background: color-mix(in oklch, var(--md-sys-color-on-surface) 8%, transparent);
+      background: color-mix(in oklch, var(--md-sys-color-on-surface-variant) 8%, transparent);
     }
     .title-btn:focus-visible {
       outline: 2px solid var(--md-sys-color-primary);
       outline-offset: 2px;
     }
     .title-btn.active {
-      color: var(--md-sys-color-primary);
-    }
-    .title-sep {
       color: var(--md-sys-color-on-surface-variant);
-      font-size: 0.95rem;
-      user-select: none;
     }
     .nav {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 36px;
-      height: 36px;
+      width: 48px;
+      height: 48px;
       flex: none;
       border: none;
       border-radius: 50%;
@@ -185,7 +184,7 @@ export class DateCalendar extends LitElement {
       transition: background 0.15s ease;
     }
     .nav:hover {
-      background: color-mix(in oklch, var(--md-sys-color-on-surface) 8%, transparent);
+      background: color-mix(in oklch, var(--md-sys-color-on-surface-variant) 8%, transparent);
     }
     .nav:focus-visible {
       outline: 2px solid var(--md-sys-color-primary);
@@ -194,14 +193,18 @@ export class DateCalendar extends LitElement {
     .weekdays {
       display: grid;
       grid-template-columns: repeat(7, 1fr);
-      gap: 2px;
-      margin-bottom: 4px;
+      height: 40px;
+      margin: 0;
     }
     .wd {
+      display: flex;
+      align-items: center;
+      justify-content: center;
       text-align: center;
-      font-size: 0.72rem;
+      font-size: 0.875rem;
+      line-height: 20px;
       color: var(--md-sys-color-on-surface-variant);
-      padding: 4px 0;
+      padding: 0;
     }
     /* ---- 滑动翻页：视口裁切 + 三面板轨道（相邻月预渲染，翻页无白屏） ---- */
     .viewport {
@@ -210,9 +213,6 @@ export class DateCalendar extends LitElement {
       touch-action: pan-y;
       -webkit-user-select: none;
       user-select: none;
-      /* 负 margin 抵消 padding，使聚焦描边不被 overflow 裁掉 */
-      padding: 2px;
-      margin: -2px;
     }
     /* 轨道宽度/位移由 render 按面板数内联给出（--track-w / --track-shift） */
     .track {
@@ -226,9 +226,10 @@ export class DateCalendar extends LitElement {
     .panel {
       display: flex;
       flex-direction: column;
-      gap: 2px;
       flex: none;
+      box-sizing: border-box;
       width: var(--panel-w, 33.3333%);
+      padding: 0 12px;
       transition: opacity 0.15s ease;
     }
     /* 拖拽中给邻月降透明度，强调当前页；翻页动画阶段（anim）不降，避免滑入的邻月半透明 */
@@ -245,24 +246,26 @@ export class DateCalendar extends LitElement {
     .grid-row {
       display: grid;
       grid-template-columns: repeat(7, 1fr);
-      gap: 2px;
+      height: 48px;
     }
     .empty {
       display: block;
-      aspect-ratio: 1 / 1;
+      height: 48px;
       pointer-events: none;
     }
     .day {
-      aspect-ratio: 1 / 1;
-      width: 100%;
-      max-width: 44px;
-      margin: 0 auto;
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      margin: 4px auto;
       border: none;
-      border-radius: 999px;
+      border-radius: 50%;
       background: transparent;
       color: var(--md-sys-color-on-surface);
       font: inherit;
-      font-size: 0.85rem;
+      font-size: 0.875rem;
+      font-weight: 400;
+      line-height: 20px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
@@ -275,65 +278,82 @@ export class DateCalendar extends LitElement {
     .day:focus-visible {
       outline: 2px solid var(--md-sys-color-primary);
       outline-offset: 2px;
+      position: relative;
+      z-index: 1;
     }
     .day.muted {
-      color: color-mix(in oklch, var(--md-sys-color-on-surface) 42%, transparent);
+      color: color-mix(in oklch, var(--md-sys-color-on-surface) 38%, transparent);
     }
     .day.disabled {
-      opacity: 0.3;
-      cursor: not-allowed;
+      opacity: 0.38;
+      cursor: default;
     }
     .day.disabled:hover {
       background: transparent;
     }
     .day.today {
-      box-shadow: inset 0 0 0 1.5px var(--md-sys-color-primary);
-      font-weight: 600;
+      box-shadow: inset 0 0 0 1px var(--md-sys-color-primary);
+      color: var(--md-sys-color-primary);
     }
     .day.selected {
       background: var(--md-sys-color-primary);
       color: var(--md-sys-color-on-primary);
-      font-weight: 700;
     }
-    .day.in-range {
-      border-radius: 10px;
-      background: var(--md-sys-color-primary-container);
-      color: var(--md-sys-color-on-primary-container);
-      font-weight: 600;
+    .day.range {
+      position: relative;
+      isolation: isolate;
+      width: 100%;
+      height: 40px;
+      margin: 4px 0;
+      border-radius: 0;
+      background: var(--md-sys-color-secondary-container);
+      color: var(--md-sys-color-on-secondary-container);
     }
-    .day.in-range.muted {
+    .day.range.selected {
+      background: transparent;
+      color: var(--md-sys-color-on-primary);
+    }
+    .day.range.selected::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      top: 0;
+      left: 50%;
+      width: 40px;
+      height: 40px;
+      transform: translateX(-50%);
+      border-radius: 50%;
+      background: var(--md-sys-color-primary);
+    }
+    .day.range.range-start {
+      background: linear-gradient(to right, transparent 50%, var(--md-sys-color-secondary-container) 50%);
+    }
+    .day.range.range-end {
+      background: linear-gradient(to right, var(--md-sys-color-secondary-container) 50%, transparent 50%);
+    }
+    .day.range:not(.selected).muted {
       opacity: 0.55;
     }
     .day.selected.today,
-    .day.in-range.today {
+    .day.range.today {
       box-shadow: none;
     }
 
     /* ---- 年份/月份选择视图 ---- */
     .view-panel {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      min-height: 260px;
-    }
-    .view-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 4px 0 8px;
-    }
-    .view-title {
-      font-size: 0.9rem;
-      font-weight: 600;
-      color: var(--md-sys-color-on-surface);
+      box-sizing: border-box;
+      height: 288px;
+      min-height: 288px;
+      padding: 0 40px;
     }
     .year-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 4px;
+      grid-template-columns: repeat(3, 72px);
+      grid-auto-rows: 36px;
+      justify-content: space-between;
+      gap: 16px 0;
       overflow-y: auto;
-      max-height: 280px;
-      padding: 2px;
+      max-height: 288px;
       scrollbar-width: thin;
       scrollbar-color: var(--md-sys-color-outline-variant) transparent;
     }
@@ -345,22 +365,25 @@ export class DateCalendar extends LitElement {
       border-radius: 3px;
     }
     .year-cell {
-      padding: 10px 4px;
+      box-sizing: border-box;
+      width: 72px;
+      height: 36px;
+      min-height: 36px;
+      padding: 0;
       border: none;
-      border-radius: 12px;
+      border-radius: 999px;
       background: transparent;
       color: var(--md-sys-color-on-surface);
       font: inherit;
-      font-size: 0.85rem;
+      font-size: 0.875rem;
       font-weight: 500;
+      line-height: 36px;
       cursor: pointer;
       text-align: center;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
       transition: background 0.15s ease, color 0.15s ease;
-      min-height: 40px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      line-height: 1.2;
     }
     .year-cell:hover {
       background: color-mix(in oklch, var(--md-sys-color-on-surface) 8%, transparent);
@@ -372,37 +395,40 @@ export class DateCalendar extends LitElement {
     .year-cell.selected {
       background: var(--md-sys-color-primary);
       color: var(--md-sys-color-on-primary);
-      font-weight: 700;
     }
     .year-cell.current {
-      box-shadow: inset 0 0 0 1.5px var(--md-sys-color-primary);
-      font-weight: 600;
+      box-shadow: inset 0 0 0 1px var(--md-sys-color-primary);
     }
     .year-cell.selected.current {
       box-shadow: none;
     }
     .month-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 4px;
+      grid-template-columns: repeat(3, 72px);
+      grid-auto-rows: 36px;
+      justify-content: space-between;
+      gap: 16px 0;
     }
     .month-cell {
-      padding: 14px 4px;
+      box-sizing: border-box;
+      width: 72px;
+      height: 36px;
+      min-height: 36px;
+      padding: 0;
       border: none;
-      border-radius: 12px;
+      border-radius: 999px;
       background: transparent;
       color: var(--md-sys-color-on-surface);
       font: inherit;
-      font-size: 0.85rem;
+      font-size: 0.875rem;
       font-weight: 500;
+      line-height: 36px;
       cursor: pointer;
       text-align: center;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
       transition: background 0.15s ease, color 0.15s ease;
-      min-height: 44px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      line-height: 1.2;
     }
     .month-cell:hover {
       background: color-mix(in oklch, var(--md-sys-color-on-surface) 8%, transparent);
@@ -414,21 +440,14 @@ export class DateCalendar extends LitElement {
     .month-cell.selected {
       background: var(--md-sys-color-primary);
       color: var(--md-sys-color-on-primary);
-      font-weight: 700;
     }
     .month-cell.current {
-      box-shadow: inset 0 0 0 1.5px var(--md-sys-color-primary);
-      font-weight: 600;
+      box-shadow: inset 0 0 0 1px var(--md-sys-color-primary);
     }
     .month-cell.selected.current {
       box-shadow: none;
     }
 
-    .footer {
-      display: flex;
-      justify-content: center;
-      margin-top: 10px;
-    }
     .hint {
       /* 仅供屏幕阅读器：视觉隐藏，但读屏在网格获焦时会念出 */
       position: absolute;
@@ -441,25 +460,6 @@ export class DateCalendar extends LitElement {
       clip: rect(0 0 0 0);
       clip-path: inset(50%);
       white-space: nowrap;
-    }
-    .today-btn {
-      padding: 6px 18px;
-      border: 1px solid var(--md-sys-color-outline);
-      border-radius: 999px;
-      background: transparent;
-      color: var(--md-sys-color-primary);
-      font: inherit;
-      font-size: 0.82rem;
-      font-weight: 500;
-      cursor: pointer;
-      transition: background 0.15s ease;
-    }
-    .today-btn:hover {
-      background: color-mix(in oklch, var(--md-sys-color-primary) 8%, transparent);
-    }
-    .today-btn:focus-visible {
-      outline: 2px solid var(--md-sys-color-primary);
-      outline-offset: 2px;
     }
   `;
 
@@ -703,32 +703,6 @@ export class DateCalendar extends LitElement {
     this.requestUpdate();
   }
 
-  private stepYear(delta: number) {
-    const oldDay = this.currentFocusDay();
-    const years = yearOptions(this.calendar, this.refDate, this.calLocale);
-    const yi = years.findIndex((y) => y.key === this.viewYearKey) + delta;
-    if (yi < 0 || yi >= years.length) return;
-    this.viewYearKey = years[yi].key;
-    // 新年份可能不含当前月份（如闰月/缺失月），回退到该年首月
-    const months = monthOptions(this.calendar, this.viewYearKey, this.calLocale);
-    if (!months.some((m) => m.key === this.viewMonthKey)) {
-      this.viewMonthKey = months[0].key;
-    }
-    this.reseatFocusAfterViewChange(oldDay);
-    this.requestUpdate();
-  }
-
-  private jumpToday() {
-    const now = new Date();
-    const sel = startOfMonthKeys(now, this.calendar);
-    this.viewYearKey = sel.yearKey;
-    this.viewMonthKey = sel.monthKey;
-    this.focusKey = toISO(now);
-    this.viewMode = 'days';
-    this.pendingFocus = true;
-    this.requestUpdate();
-  }
-
   /** 把焦点（可能跨月）移到某公历日期对应的日格 */
   private setFocusDate(d: Date) {
     // 月份归属由月首决定（日本和历月中改元时逐日 yearKey 不同，但同属一个月）
@@ -903,21 +877,14 @@ export class DateCalendar extends LitElement {
     const headerMonthKey = anchor && this.calendar === 'japanese'
       ? keysFromGregorian(anchor, this.calendar).monthKey
       : monthKey;
-    const yearDisplay = yearOptions(this.calendar, this.refDate, calLocale)
-      .find((y) => y.key === headerYearKey)?.display
-      ?? formatYearMonthHeader(this.calendar, headerYearKey, headerMonthKey, calLocale);
-    const monthDisplay = monthOptions(this.calendar, headerYearKey, calLocale)
-      .find((m) => m.key === headerMonthKey)?.display
-      ?? monthKey;
+    const label = formatYearMonthHeader(this.calendar, headerYearKey, headerMonthKey, calLocale);
 
     return {
       yearKey,
       monthKey,
       cells,
       rows,
-      yearDisplay,
-      monthDisplay,
-      label: `${yearDisplay} ${monthDisplay}`,
+      label,
       isCurrent,
       focusKey,
     };
@@ -1119,12 +1086,7 @@ export class DateCalendar extends LitElement {
   }
 
   /** 从年份/月份视图返回日期网格，并把焦点移回日期网格 */
-  private returnToDays(resetToToday = false) {
-    if (resetToToday) {
-      // 经「今天」按钮返回：视图重置到今天所在月，jumpToday 已含 requestUpdate
-      this.jumpToday();
-      return;
-    }
+  private returnToDays() {
     this.viewMode = 'days';
     this.pendingFocus = true;
     this.requestUpdate();
@@ -1233,9 +1195,6 @@ export class DateCalendar extends LitElement {
         aria-describedby=${YM_HINT_ID}
         @keydown=${this.onYearGridKeydown}
       >
-        <div class="view-header">
-          <span class="view-title">${t('calSelectYear')}</span>
-        </div>
         <div class="year-grid" role="row">
           ${years.map((y) => {
             const isSel = y.key === selYearKey;
@@ -1279,9 +1238,6 @@ export class DateCalendar extends LitElement {
         aria-describedby=${YM_HINT_ID}
         @keydown=${this.onMonthGridKeydown}
       >
-        <div class="view-header">
-          <span class="view-title">${t('calSelectMonth')}</span>
-        </div>
         <div class="month-grid" role="row">
           ${months.map((m) => {
             const isSel = m.key === selMonthKey;
@@ -1325,9 +1281,6 @@ export class DateCalendar extends LitElement {
           </div>
           ${this.renderYearView()}
           <p class="hint" id=${YM_HINT_ID}>${t('calYearMonthKeyboardHint')}</p>
-          <div class="footer">
-            <button class="today-btn" type="button" @click=${() => this.returnToDays(true)}>${t('calToday')}</button>
-          </div>
         </div>
       `;
     }
@@ -1342,15 +1295,15 @@ export class DateCalendar extends LitElement {
               ${icon('back', 20)}
             </button>
             <div class="title-group">
-              <span class="title-btn active">${yearLabel}</span>
+              <button class="title-btn active" type="button" @click=${() => this.openYearView()} aria-label=${t('calSelectYear')}>
+                <span class="title-label">${yearLabel}</span>
+                ${icon('arrowDropDown', 18)}
+              </button>
             </div>
             <span class="nav" style="visibility:hidden"></span>
           </div>
           ${this.renderMonthView()}
           <p class="hint" id=${YM_HINT_ID}>${t('calYearMonthKeyboardHint')}</p>
-          <div class="footer">
-            <button class="today-btn" type="button" @click=${() => this.returnToDays(true)}>${t('calToday')}</button>
-          </div>
         </div>
       `;
     }
@@ -1389,33 +1342,20 @@ export class DateCalendar extends LitElement {
       `transform: translateX(${this.dragX}px)`,
     ].join('; ');
 
-    // 表头年份/月份拆分（点击可跳转），跟随焦点日真实年号
-    const yearDisplay = cur.yearDisplay;
-    const monthDisplay = cur.monthDisplay;
-
     return html`
       <div class="picker">
         <div class="header">
-          <button class="nav" type="button" aria-label=${t('calPrevYear')} aria-controls=${GRID_ID} @click=${() => this.stepYear(-1)}>
-            ${icon('doubleChevronLeft', 20)}
-          </button>
-          <button class="nav" type="button" aria-label=${t('calPrevMonth')} aria-controls=${GRID_ID} @click=${() => this.stepMonth(-1)}>
-            ${icon('chevronLeft', 20)}
-          </button>
           <div class="title-group">
-            <button class="title-btn" type="button" @click=${() => this.openYearView()} aria-label=${t('calSelectYear')} title=${t('calYearViewHint')}>
-              ${yearDisplay}
-            </button>
-            <span class="title-sep">·</span>
             <button class="title-btn" type="button" @click=${() => this.openMonthView()} aria-label=${t('calSelectMonth')} title=${t('calMonthViewHint')}>
-              ${monthDisplay}
+              <span class="title-label">${cur.label}</span>
+              ${icon('arrowDropDown', 18)}
             </button>
           </div>
-          <button class="nav" type="button" aria-label=${t('calNextMonth')} aria-controls=${GRID_ID} @click=${() => this.stepMonth(1)}>
-            ${icon('chevronRight', 20)}
+          <button class="nav" type="button" aria-label=${t('calPrevMonth')} aria-controls=${GRID_ID} @click=${() => this.stepMonth(-1)}>
+            ${icon('chevronLeft', 24)}
           </button>
-          <button class="nav" type="button" aria-label=${t('calNextYear')} aria-controls=${GRID_ID} @click=${() => this.stepYear(1)}>
-            ${icon('doubleChevronRight', 20)}
+          <button class="nav" type="button" aria-label=${t('calNextMonth')} aria-controls=${GRID_ID} @click=${() => this.stepMonth(1)}>
+            ${icon('chevronRight', 24)}
           </button>
         </div>
 
@@ -1433,10 +1373,6 @@ export class DateCalendar extends LitElement {
           <div class="track" style=${trackStyle}>
             ${panels.map((p) => this.renderPanel(p, headers, valDate, now))}
           </div>
-        </div>
-
-        <div class="footer">
-          <button class="today-btn" type="button" @click=${() => this.jumpToday()}>${t('calToday')}</button>
         </div>
       </div>
     `;
@@ -1504,6 +1440,13 @@ export class DateCalendar extends LitElement {
     const previewStart = hasHoverPreview ? (this.hoverIso < this.value ? this.hoverIso : this.value) : '';
     const previewEnd = hasHoverPreview ? (this.hoverIso < this.value ? this.value : this.hoverIso) : '';
     const isInPreview = hasHoverPreview && iso >= previewStart && iso <= previewEnd && iso !== this.value;
+    const isPreviewEndpoint = hasHoverPreview && iso === this.hoverIso && iso !== this.value;
+    const isRangeEndpoint = isEndpoint || isPreviewEndpoint;
+    const hasRangeSpan = hasEnd ? this.value !== this.rangeEnd : previewStart !== previewEnd;
+    const isRangeEdge = hasRangeSpan && isRangeEndpoint;
+    const isRangeStartEdge = isRangeEdge && (hasEnd ? iso === this.value : iso === previewStart);
+    const hasRangeBand = isInRange || isInPreview || isRangeEdge;
+    const rangeEdge = isRangeEdge ? (isRangeStartEdge ? 'range-start' : 'range-end') : '';
     const isSel = isSingleSelected || isEndpoint || isInRange;
     const isToday =
       c.greg.getFullYear() === now.getFullYear() &&
@@ -1526,7 +1469,7 @@ export class DateCalendar extends LitElement {
     const isDisabled = this.maxDate !== '' && iso > this.maxDate;
     const previewActive = !isDisabled && isCurrent && this.rangeMode && this.value !== '' && this.rangeEnd === '';
     return html`<button
-      class="day ${muted ? 'muted' : ''} ${isDisabled ? 'disabled' : ''} ${isEndpoint || isSingleSelected ? 'selected' : ''} ${isInRange || isInPreview ? 'in-range' : ''} ${isToday ? 'today' : ''}"
+      class="day ${muted ? 'muted' : ''} ${isDisabled ? 'disabled' : ''} ${isRangeEndpoint || isSingleSelected ? 'selected' : ''} ${hasRangeBand ? 'range' : ''} ${rangeEdge} ${isToday ? 'today' : ''}"
       type="button"
       role="gridcell"
       data-iso=${iso}

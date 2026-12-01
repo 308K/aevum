@@ -840,6 +840,28 @@ export function monthCalendarDays(
 
 /* ---------------- 展示格式化 ---------------- */
 
+/** 日期选择器大标题的短日期展示；农历保留「初一 / 廿三」等汉字日名 */
+export function formatEventHeadlineDate(
+  dateISO: string,
+  cal: CalendarId,
+  displayLocale: string,
+  withWeekday = true
+): string {
+  const [y, m, d] = dateISO.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  if (Number.isNaN(date.getTime())) return dateISO;
+  const options: Intl.DateTimeFormatOptions = {
+    weekday: withWeekday ? 'short' : undefined,
+    month: 'short',
+    day: 'numeric',
+  };
+  if (cal === 'chinese') {
+    const p = partsOf(fmt('zh-CN', 'chinese', options), date);
+    return `${p.month ?? ''}${lunarDayName(p.day ?? '')}${p.weekday ?? ''}`;
+  }
+  return fmt(displayLocale, cal, options).format(date);
+}
+
 /**
  * 事件日期的完整本地化展示。
  * 农历强制汉字并附公元纪年与干支纪年，例如：2026年 丙午年 正月十五
@@ -965,7 +987,11 @@ export function formatYearMonthHeader(
     const months = monthOptions(cal, yearKey, displayLocale) as MonthEntry[];
     const me = months.find((e) => e.key === monthKey);
     if (!me) return '';
-    return fmt(displayLocale, cal, { year: 'numeric', month: 'long', era: 'short' }).format(me.firstSeen);
+    return fmt(displayLocale, cal, {
+      year: 'numeric',
+      month: 'long',
+      era: cal === 'gregory' ? undefined : 'short',
+    }).format(me.firstSeen);
   }
 
   if (cal === 'gregory' || cal === 'juche') {
