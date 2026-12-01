@@ -970,7 +970,10 @@ export function formatYearMonthHeader(
 ): string {
   // 农历始终使用中文展示（无论 UI 语言）
   if (cal === 'chinese') {
-    const ye = yearOptions('chinese', new Date(), 'zh-CN').find((e) => e.key === yearKey);
+    // 年份窗口以表头目标年为中心，避免浏览距今超过 ±SPAN_YEARS 的农历日期时丢失年份
+    const refYear = Number(yearKey.split('|')[0]);
+    const ref = Number.isFinite(refYear) ? new Date(refYear, 6, 1) : new Date();
+    const ye = yearOptions('chinese', ref, 'zh-CN').find((e) => e.key === yearKey);
     const me = monthOptions('chinese', yearKey, 'zh-CN').find((e) => e.key === monthKey);
     return `${ye?.display ?? ''} ${me?.display ?? ''}`.trim();
   }

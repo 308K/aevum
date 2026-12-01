@@ -326,6 +326,10 @@ describe('日历表头年月格式化（中文）', () => {
     const cnHeader = formatYearMonthHeader('chinese', '2026|丙午', '正月', 'zh-CN');
     expect(cnHeader.includes('丙午') && cnHeader.includes('正月')).toBe(true);
   });
+  it('农历远年表头不丢年份', () => {
+    const cnHeader = formatYearMonthHeader('chinese', '1826|丙戌', '正月', 'zh-CN');
+    expect(cnHeader.includes('1826') && cnHeader.includes('正月')).toBe(true);
+  });
   it('英文表头含 August', () => {
     expect(formatYearMonthHeader('gregory', '2026', '8', 'en-US').includes('August')).toBe(true);
   });

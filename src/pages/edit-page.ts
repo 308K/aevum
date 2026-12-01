@@ -425,6 +425,8 @@ export class EditPage extends LitElement {
   @state() private draftDate = '';
   @state() private draftRangeStart = '';
   @state() private draftRangeEnd = '';
+  @state() private pickerSession = 0;
+  @state() private addingRange = false;
   @state() private editId: string | null = null;
   @state() private name = '';
   @state() private calendar: CalendarId = getSettings().defaultCalendar;
@@ -556,11 +558,13 @@ export class EditPage extends LitElement {
     return `${start} – ${end}`;
   }
 
-  private async openDatePicker() {
+  private async openDatePicker(draft?: { start: string; end: string }) {
     if (this.dateDialog.open) return;
+    this.pickerSession += 1;
     this.draftDate = toISO(this.gregDate);
-    this.draftRangeStart = this.rangeStart;
-    this.draftRangeEnd = this.rangeEnd;
+    this.draftRangeStart = draft ? draft.start : this.rangeStart;
+    this.draftRangeEnd = draft ? draft.end : this.rangeEnd;
+    this.addingRange = Boolean(draft);
     await this.updateComplete;
     this.dateDialog.showModal();
     this.setAttribute('overlay-open', '');
@@ -568,12 +572,14 @@ export class EditPage extends LitElement {
   }
 
   private closeDatePicker() {
+    this.addingRange = false;
     this.dateDialog.close();
   }
 
   private confirmDatePicker() {
     if (this.rangeMode) {
       if (!this.draftRangeStart || !this.draftRangeEnd) return;
+      if (this.addingRange) this.editingRange = -1;
       this.onRangePicked({ start: this.draftRangeStart, end: this.draftRangeEnd });
     } else if (this.draftDate) {
       this.onDatePicked(this.draftDate);
@@ -906,7 +912,7 @@ export class EditPage extends LitElement {
           class="date-field"
           aria-haspopup="dialog"
           aria-controls="dateDialog"
-          @click=${this.openDatePicker}
+          @click=${() => this.openDatePicker()}
         >
           <span class="date-field-label">${this.rangeMode ? t('fieldDateRanges') : t('fieldDate')}</span>
           <span class="date-field-value">${this.dateFieldValue()}</span>
@@ -921,13 +927,13 @@ export class EditPage extends LitElement {
         >
           <div class="date-picker-header">
             <div class="date-picker-supporting">${this.rangeMode ? t('calSelectDateRange') : t('calSelectDate')}</div>
-            <h1 class="date-picker-headline ${this.rangeMode ? 'range' : ''}" id="datePickerTitle">
+            <h2 class="date-picker-headline ${this.rangeMode ? 'range' : ''}" id="datePickerTitle">
               ${this.pickerHeadline()}
-            </h1>
+            </h2>
           </div>
           <div class="date-picker-divider"></div>
           ${keyed(
-            `${this.calendar}:${this.rangeMode}`,
+            `${this.calendar}:${this.rangeMode}:${this.pickerSession}`,
             this.rangeMode
               ? html`<date-calendar
                   .calendar=${this.calendar}
@@ -977,8 +983,7 @@ export class EditPage extends LitElement {
                 `)}
               </div>
               <md-text-button type="button" @click=${() => {
-                this.resetRangeDraft();
-                void this.openDatePicker();
+                void this.openDatePicker({ start: '', end: '' });
               }}>
                 <span slot="icon" style="display:inline-flex">${icon('add', 18)}</span>${t('actionAddRange')}
               </md-text-button>`

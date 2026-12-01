@@ -59,7 +59,10 @@ function showBootFailure() {
     bootError.textContent = t('bootFailedHint');
     bootError.hidden = false;
   }
-  if (bootRetry) bootRetry.hidden = false;
+  if (bootRetry) {
+    bootRetry.textContent = t('actionReload');
+    bootRetry.hidden = false;
+  }
 }
 
 ensureTemporalReady()

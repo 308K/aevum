@@ -232,6 +232,12 @@ export class DateCalendar extends LitElement {
       padding: 0 12px;
       transition: opacity 0.15s ease;
     }
+    /* 极窄视口（≤340px）下收紧侧边距，保证 7×40px 日格不横向溢出 */
+    @media (max-width: 340px) {
+      .panel {
+        padding: 0 4px;
+      }
+    }
     /* 拖拽中给邻月降透明度，强调当前页；翻页动画阶段（anim）不降，避免滑入的邻月半透明 */
     .viewport.dragging .panel:not(.current) {
       opacity: 0.4;
@@ -344,14 +350,13 @@ export class DateCalendar extends LitElement {
       box-sizing: border-box;
       height: 288px;
       min-height: 288px;
-      padding: 0 40px;
+      padding: 0 20px;
     }
     .year-grid {
       display: grid;
-      grid-template-columns: repeat(3, 72px);
+      grid-template-columns: repeat(3, minmax(72px, 1fr));
       grid-auto-rows: 36px;
-      justify-content: space-between;
-      gap: 16px 0;
+      gap: 16px 8px;
       overflow-y: auto;
       max-height: 288px;
       scrollbar-width: thin;
@@ -366,7 +371,7 @@ export class DateCalendar extends LitElement {
     }
     .year-cell {
       box-sizing: border-box;
-      width: 72px;
+      width: 100%;
       height: 36px;
       min-height: 36px;
       padding: 0;
@@ -404,14 +409,13 @@ export class DateCalendar extends LitElement {
     }
     .month-grid {
       display: grid;
-      grid-template-columns: repeat(3, 72px);
+      grid-template-columns: repeat(3, minmax(72px, 1fr));
       grid-auto-rows: 36px;
-      justify-content: space-between;
-      gap: 16px 0;
+      gap: 16px 8px;
     }
     .month-cell {
       box-sizing: border-box;
-      width: 72px;
+      width: 100%;
       height: 36px;
       min-height: 36px;
       padding: 0;
@@ -608,9 +612,9 @@ export class DateCalendar extends LitElement {
     this.unsubSettings?.();
   }
 
-  /** 作为 yearOptions 采样中心的参考公历日期（取当前选中值，确保视图年份落在 ±100 年内） */
+  /** 作为 yearOptions 采样中心的参考公历日期（取当前浏览月，确保远年浏览时年份窗口跟随视图） */
   private get refDate(): Date {
-    return fromISO(this.value) ?? new Date();
+    return this.viewRefDate;
   }
 
   /** 当前视图月份的首日公历日期，用于 sameCalendarMonth 比较 */
@@ -1208,6 +1212,7 @@ export class DateCalendar extends LitElement {
                 data-year-key=${y.key}
                 tabindex=${isNav ? '0' : '-1'}
                 aria-selected=${isSel ? 'true' : 'false'}
+                title=${y.display}
                 @click=${() => this.selectYear(y.key)}
                 @focus=${this.onYmCellFocus}
               >
@@ -1251,6 +1256,7 @@ export class DateCalendar extends LitElement {
                 data-month-key=${m.key}
                 tabindex=${isNav ? '0' : '-1'}
                 aria-selected=${isSel ? 'true' : 'false'}
+                title=${m.display}
                 @click=${() => this.selectMonth(m.key)}
                 @focus=${this.onYmCellFocus}
               >
