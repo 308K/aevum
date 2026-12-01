@@ -61,12 +61,21 @@ export interface TagDef {
   preset?: boolean;
 }
 
+/** 日期段（公历 ISO：yyyy-mm-dd，首尾日均计入；end 缺省表示「至今」持续正数累计） */
+export interface DateRange {
+  start: string;
+  /** 结束日；缺省表示开放区间「至今」，像普通正数日一样向后持续累加 */
+  end?: string;
+}
+
 /** 倒数日事件 */
 export interface AevumEvent {
   id: string;
   name: string;
-  /** 目标日期（公历 ISO：yyyy-mm-dd） */
+  /** 目标日期（公历 ISO：yyyy-mm-dd）；多段正数日取首个区间的开始日 */
   date: string;
+  /** 多段正数日：多个互不重叠、按开始日排序的闭区间；缺省保持单日事件行为 */
+  ranges?: DateRange[];
   /** 精确时间（HH:MM），缺省表示仅日期 */
   time?: string;
   /** 录入时使用的历法（用于展示） */

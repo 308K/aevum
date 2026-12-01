@@ -31,7 +31,7 @@ import {
   SWIPE_ANIM_MS,
   type SwipeAxis,
 } from '../utils/swipe.js';
-import type { CalendarId, WeekStart } from '../types.js';
+import type { CalendarId, DateRange, WeekStart } from '../types.js';
 import { getLocale, t } from '../i18n.js';
 import { getSettings, onSettingsChange } from '../store/settings.js';
 import { icon } from '../icons.js';
@@ -279,6 +279,13 @@ export class DateCalendar extends LitElement {
     .day.muted {
       color: color-mix(in oklch, var(--md-sys-color-on-surface) 42%, transparent);
     }
+    .day.disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+    .day.disabled:hover {
+      background: transparent;
+    }
     .day.today {
       box-shadow: inset 0 0 0 1.5px var(--md-sys-color-primary);
       font-weight: 600;
@@ -288,7 +295,17 @@ export class DateCalendar extends LitElement {
       color: var(--md-sys-color-on-primary);
       font-weight: 700;
     }
-    .day.selected.today {
+    .day.in-range {
+      border-radius: 10px;
+      background: var(--md-sys-color-primary-container);
+      color: var(--md-sys-color-on-primary-container);
+      font-weight: 600;
+    }
+    .day.in-range.muted {
+      opacity: 0.55;
+    }
+    .day.selected.today,
+    .day.in-range.today {
       box-shadow: none;
     }
 
@@ -448,8 +465,17 @@ export class DateCalendar extends LitElement {
 
   /** 当前录入使用的历法 */
   @property({ type: String }) calendar: CalendarId = 'gregory';
-  /** 当前选中的公历 ISO 日期 yyyy-mm-dd */
+  /** 当前选中的公历 ISO 日期 yyyy-mm-dd；区间模式下为开始日 */
   @property({ type: String }) value = '';
+  /** 是否启用闭区间选择；第一次选开始日，第二次选结束日 */
+  @property({ type: Boolean }) rangeMode = false;
+  /** 区间结束日；空串表示正在等待第二次选择 */
+  @property({ type: String }) rangeEnd = '';
+  /** 可选最大公历 ISO 日期（yyyy-mm-dd）；超过该日期的格子禁用不可选 */
+  @property({ type: String }) maxDate = '';
+
+  /** 区间模式下等待第二次选择时的悬停/聚焦预览日期 */
+  @state() private hoverIso = '';
 
   @state() private viewYearKey = '';
   @state() private viewMonthKey = '';
@@ -503,6 +529,22 @@ export class DateCalendar extends LitElement {
         // 首次由外部值初始化视图时，同步焦点到该日
         if (!this.focusKey) this.focusKey = this.value;
       }
+    } else if (!this.value) {
+      this.lastValue = '';
+      // 父组件清空 value（如选完区间后重置草稿）时，同步清空内部残留的 rangeEnd，
+      // 避免 Lit 脏检查跳过未变化的空串绑定而导致 rangeEnd 孤立高亮
+      if (this.rangeEnd) this.rangeEnd = '';
+      // 区间模式清空草稿或初始无值时，确保视图至少落到当前月而非空白
+      if (!this.viewYearKey || !this.viewMonthKey) {
+        const now = new Date();
+        const sel = startOfMonthKeys(now, this.calendar);
+        this.viewYearKey = sel.yearKey;
+        this.viewMonthKey = sel.monthKey;
+        if (!this.focusKey) this.focusKey = toISO(now);
+      }
+    }
+    if (!this.rangeMode || !this.value || this.rangeEnd) {
+      this.hoverIso = '';
     }
   }
 
@@ -700,9 +742,39 @@ export class DateCalendar extends LitElement {
     this.requestUpdate();
   }
 
+  private emitRange(start: string, end: string) {
+    this.dispatchEvent(
+      new CustomEvent<DateRange>('range-change', {
+        detail: { start, end },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
   private pickDay(d: Date) {
-    this.focusKey = toISO(d);
-    this.emit(d);
+    const iso = toISO(d);
+    if (this.maxDate && iso > this.maxDate) return;
+    this.focusKey = iso;
+    if (!this.rangeMode) {
+      this.emit(d);
+      return;
+    }
+    if (!this.value || this.rangeEnd) {
+      this.value = iso;
+      this.rangeEnd = '';
+      this.hoverIso = '';
+      this.lastValue = iso;
+      this.emitRange(iso, '');
+      return;
+    }
+    const start = iso < this.value ? iso : this.value;
+    const end = iso < this.value ? this.value : iso;
+    this.value = start;
+    this.rangeEnd = end;
+    this.hoverIso = '';
+    this.lastValue = start;
+    this.emitRange(start, end);
   }
 
   /**
@@ -1348,7 +1420,7 @@ export class DateCalendar extends LitElement {
         </div>
 
         <!-- 键盘操作提示：置于网格之前，读屏先念提示再念日历 -->
-        <p class="hint" id=${HINT_ID}>${t('calKeyboardHint')}</p>
+        <p class="hint" id=${HINT_ID}>${this.rangeMode ? t('calRangeKeyboardHint') : t('calKeyboardHint')}</p>
 
         <div
           class="viewport ${this.animating ? 'anim' : ''} ${this.dragging ? 'dragging' : ''}"
@@ -1392,6 +1464,7 @@ export class DateCalendar extends LitElement {
         aria-hidden=${p.isCurrent ? nothing : 'true'}
         ?inert=${!p.isCurrent}
         @keydown=${p.isCurrent ? this.onGridKeydown : nothing}
+        @mouseleave=${p.isCurrent ? () => { this.hoverIso = ''; } : nothing}
       >
         <div class="weekdays" role="row">
           ${headers.map(
@@ -1421,28 +1494,51 @@ export class DateCalendar extends LitElement {
     headerLabel: string,
     isCurrent: boolean
   ) {
-    const isSel = valDate != null && toISO(c.greg) === toISO(valDate);
+    const iso = toISO(c.greg);
+    const isSingleSelected = !this.rangeMode && valDate != null && iso === toISO(valDate);
+    const hasStart = this.value !== '';
+    const hasEnd = hasStart && this.rangeEnd !== '';
+    const isEndpoint = this.rangeMode && ((hasStart && iso === this.value) || (hasEnd && iso === this.rangeEnd));
+    const isInRange = this.rangeMode && hasEnd && iso > this.value && iso < this.rangeEnd;
+    const hasHoverPreview = this.rangeMode && this.value !== '' && this.rangeEnd === '' && this.hoverIso !== '';
+    const previewStart = hasHoverPreview ? (this.hoverIso < this.value ? this.hoverIso : this.value) : '';
+    const previewEnd = hasHoverPreview ? (this.hoverIso < this.value ? this.value : this.hoverIso) : '';
+    const isInPreview = hasHoverPreview && iso >= previewStart && iso <= previewEnd && iso !== this.value;
+    const isSel = isSingleSelected || isEndpoint || isInRange;
     const isToday =
       c.greg.getFullYear() === now.getFullYear() &&
       c.greg.getMonth() === now.getMonth() &&
       c.greg.getDate() === now.getDate();
-    const iso = toISO(c.greg);
     // 灰色（相邻月）日格：用其真实年月表头，避免读屏误读为当前月
     const ownKeys = muted ? keysFromGregorian(c.greg, this.calendar) : null;
     const cellHeader = ownKeys
       ? formatYearMonthHeader(this.calendar, ownKeys.yearKey, ownKeys.monthKey, this.calLocale)
       : headerLabel;
     // 完整日期作为读屏标签（含年月与「今天」提示），单日数字本身信息不足
-    const label = `${cellHeader} ${c.dayDisplay}${isToday ? ' ' + t('calToday') : ''}`;
+    const rangeLabel = !this.rangeMode
+      ? ''
+      : hasStart && iso === this.value
+        ? ` ${t('calRangeStart')}`
+        : hasEnd && iso === this.rangeEnd
+          ? ` ${t('calRangeEnd')}`
+          : '';
+    const label = `${cellHeader} ${c.dayDisplay}${isToday ? ' ' + t('calToday') : ''}${rangeLabel}`;
+    const isDisabled = this.maxDate !== '' && iso > this.maxDate;
+    const previewActive = !isDisabled && isCurrent && this.rangeMode && this.value !== '' && this.rangeEnd === '';
     return html`<button
-      class="day ${muted ? 'muted' : ''} ${isSel ? 'selected' : ''} ${isToday ? 'today' : ''}"
+      class="day ${muted ? 'muted' : ''} ${isDisabled ? 'disabled' : ''} ${isEndpoint || isSingleSelected ? 'selected' : ''} ${isInRange || isInPreview ? 'in-range' : ''} ${isToday ? 'today' : ''}"
       type="button"
       role="gridcell"
       data-iso=${iso}
       tabindex=${isCurrent && iso === fk ? '0' : '-1'}
+      ?disabled=${isDisabled}
+      aria-disabled=${isDisabled ? 'true' : nothing}
       aria-selected=${isSel ? 'true' : 'false'}
+      aria-pressed=${this.rangeMode ? (isEndpoint ? 'true' : 'false') : nothing}
       aria-label=${label}
-      @click=${isCurrent ? () => this.pickDay(c.greg) : nothing}
+      @mouseenter=${previewActive ? () => { this.hoverIso = iso; } : nothing}
+      @focus=${previewActive ? () => { this.hoverIso = iso; } : nothing}
+      @click=${!isDisabled && isCurrent ? () => this.pickDay(c.greg) : nothing}
     >
       ${c.dayDisplay}
     </button>`;

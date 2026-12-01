@@ -13,6 +13,7 @@ import { CALENDAR_IDS } from './calendar.js';
 import { Temporal } from './temporal.js';
 import { migrateCalendarId } from '../types.js';
 import { sanitizeBgImage } from './bg-image.js';
+import { sanitizeDateRanges } from './time-calc.js';
 
 const GRANULARITIES: Granularity[] = ['day', 'dhms', 'ymd', 'ywd', 'wd'];
 const RECURRENCES: Recurrence[] = ['none', 'weekly', 'monthly', 'yearly'];
@@ -76,15 +77,17 @@ function sanitizeEvent(raw: unknown): AevumEvent | null {
     ? (r.recurrence as Recurrence)
     : 'none';
   const tags = normalizeEventTags(r.tags).slice(0, 8);
+  const ranges = sanitizeDateRanges(r.ranges);
 
   return {
     id: typeof r.id === 'string' && r.id ? r.id : `ev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
     name: name.slice(0, 80),
-    date,
-    time,
+    date: ranges?.[0]?.start ?? date,
+    ranges,
+    time: ranges ? undefined : time,
     calendar,
-    recurrence,
-    granularity,
+    recurrence: ranges ? 'none' : recurrence,
+    granularity: ranges ? 'day' : granularity,
     tags,
     pinned: Boolean(r.pinned),
     bgImage: sanitizeBgImage(r.bgImage),

@@ -78,6 +78,49 @@ describe('导入：旧备份兼容', () => {
   });
 });
 
+describe('导入：多段正数日日期区间', () => {
+  it('保留并规范化合法区间，强制仅天数且不循环', async () => {
+    await importBackup(
+      jsonFile({
+        app: 'aevum',
+        version: 1,
+        events: [
+          ev('e_ranges', {
+            ranges: [
+              { start: '2026-03-10', end: '2026-03-01' },
+              { start: '2026-03-03', end: '2026-03-04' },
+            ],
+            time: '09:00',
+            recurrence: 'monthly',
+            granularity: 'ymd',
+          }),
+        ],
+        tags: [],
+      }),
+    );
+    const imported = getEvents()[0];
+    expect(imported?.ranges).toEqual([{ start: '2026-03-01', end: '2026-03-10' }]);
+    expect(imported?.date).toBe('2026-03-01');
+    expect(imported?.time).toBeUndefined();
+    expect(imported?.recurrence).toBe('none');
+    expect(imported?.granularity).toBe('day');
+  });
+
+  it('非法区间被丢弃后恢复普通单日事件', async () => {
+    await importBackup(
+      jsonFile({
+        app: 'aevum',
+        version: 1,
+        events: [ev('e_bad_ranges', { ranges: [{ start: 'bad', end: '2026-03-01' }] })],
+        tags: [],
+      }),
+    );
+    const imported = getEvents()[0];
+    expect(imported?.ranges).toBeUndefined();
+    expect(imported?.date).toBe('2026-03-05');
+  });
+});
+
 describe('导入：设置字段类型校验', () => {
   it('customThemes=null 被拒绝', async () => {
     await importBackup(

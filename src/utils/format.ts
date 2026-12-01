@@ -35,6 +35,6 @@ export function statusLabel(diff: DiffResult): string {
     case 'past':
       return t('statusPast');
     case 'today':
-      return t('statusToday');
+      return diff.kind === 'range' ? t('statusRangeActive') : t('statusToday');
   }
 }

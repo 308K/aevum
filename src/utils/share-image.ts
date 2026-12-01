@@ -319,7 +319,9 @@ export async function drawShareImage(
   ctx.fillText(statusLabel(diff), cx, statusY);
 
   // —— 大字号倒计时段 ——
-  const segments = diff.status === 'today' ? [{ value: '0', unit: t('unitDay') }] : formatSegments(diff);
+  const segments = diff.status === 'today' && diff.kind !== 'range'
+    ? [{ value: '0', unit: t('unitDay') }]
+    : formatSegments(diff);
   const segY = statusY + 300;
   let valueSize = 210;
   const minSize = 96;
@@ -366,15 +368,33 @@ export async function drawShareImage(
 
   // —— 目标日期（历法感知，农历汉字 + 干支） ——
   const dateY = nameY + 76;
-  ctx.font = `400 40px ${FONT}`;
+  const dateText = ev.ranges?.length
+    ? (() => {
+        const endText = ev.ranges[0].end
+          ? formatEventDateTime(ev.ranges[0].end, undefined, ev.calendar, getLocale())
+          : t('rangeOngoing');
+        const base = [
+          formatEventDateTime(ev.ranges[0].start, undefined, ev.calendar, getLocale()),
+          endText,
+        ].join(' → ');
+        return ev.ranges.length > 1
+          ? `${base} ${t('rangeMore', { count: ev.ranges.length - 1 })}`
+          : base;
+      })()
+    : [
+        formatEventDateTime(eff.date, eff.time, eff.calendar, getLocale()),
+        weekdaySuffix(eff.date, getLocale(), options.weekday),
+      ]
+      .filter(Boolean)
+      .join(' ');
+  let dateSize = 40;
+  ctx.font = `400 ${dateSize}px ${FONT}`;
+  while (ctx.measureText(dateText).width > maxNameW && dateSize > 26) {
+    dateSize -= 2;
+    ctx.font = `400 ${dateSize}px ${FONT}`;
+  }
   ctx.fillStyle = colors.onSurfaceVariant;
-  const dateText = [
-    formatEventDateTime(eff.date, eff.time, eff.calendar, getLocale()),
-    weekdaySuffix(eff.date, getLocale(), options.weekday),
-  ]
-    .filter(Boolean)
-    .join(' ');
-  ctx.fillText(dateText, cx, dateY);
+  ctx.fillText(ellipsize(ctx, dateText, maxNameW), cx, dateY);
 
   // —— 标签胶囊 ——
   const tagDefs = resolveEventTags(ev);

@@ -114,7 +114,7 @@ export class TimeDisplay extends LitElement {
     const statusClass = diff.status === 'today' ? 'status today' : 'status';
     const segClass = diff.status === 'past' ? 'seg past' : 'seg';
 
-    if (diff.status === 'today') {
+    if (diff.status === 'today' && diff.kind !== 'range') {
       return html`
         <div class=${statusClass}>${t('statusToday')}</div>
         <div class="segments">
