@@ -115,6 +115,8 @@ export class DateCalendar extends LitElement {
       display: block;
       width: 100%;
       text-autospace: normal;
+      /* 固定主体高度（周标题40px + 6行日格288px），避免随各月星期数或视图切换跳动 */
+      --cal-body-height: 328px;
     }
     .picker {
       background: transparent;
@@ -209,6 +211,7 @@ export class DateCalendar extends LitElement {
     /* ---- 滑动翻页：视口裁切 + 三面板轨道（相邻月预渲染，翻页无白屏） ---- */
     .viewport {
       overflow: hidden;
+      min-height: var(--cal-body-height);
       /* 只允许浏览器处理纵向平移，横向手势才会以 pointermove 送达组件 */
       touch-action: pan-y;
       -webkit-user-select: none;
@@ -229,6 +232,7 @@ export class DateCalendar extends LitElement {
       flex: none;
       box-sizing: border-box;
       width: var(--panel-w, 33.3333%);
+      min-height: var(--cal-body-height);
       padding: 0 12px;
       transition: opacity 0.15s ease;
     }
@@ -348,8 +352,8 @@ export class DateCalendar extends LitElement {
     /* ---- 年份/月份选择视图 ---- */
     .view-panel {
       box-sizing: border-box;
-      height: 288px;
-      min-height: 288px;
+      height: var(--cal-body-height);
+      min-height: var(--cal-body-height);
       padding: 0 20px;
     }
     .year-grid {
@@ -358,7 +362,7 @@ export class DateCalendar extends LitElement {
       grid-auto-rows: 36px;
       gap: 16px 8px;
       overflow-y: auto;
-      max-height: 288px;
+      max-height: var(--cal-body-height);
       scrollbar-width: thin;
       scrollbar-color: var(--md-sys-color-outline-variant) transparent;
     }
