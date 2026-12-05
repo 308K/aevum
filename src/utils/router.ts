@@ -50,7 +50,7 @@ export interface NavEvent extends Event {
   intercept(options?: NavInterceptOptions): void;
 }
 
-export interface NavApi extends EventTarget {
+export interface NavApi {
   readonly currentEntry: NavHistoryEntry | null;
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
@@ -90,13 +90,13 @@ const ROUTE_DEPTH: Record<Route, number> = {
 
 export function getNavigation(): NavApi | undefined {
   if (typeof window === 'undefined') return undefined;
-  return (window as Window & { navigation?: NavApi }).navigation;
+  return (window as unknown as { navigation?: NavApi }).navigation;
 }
 
 export function supportsTypedViewTransition(): boolean {
   if (typeof document === 'undefined' || typeof CSS === 'undefined') return false;
   return (
-    typeof (document as Document & { startViewTransition?: unknown }).startViewTransition === 'function' &&
+    typeof (document as unknown as { startViewTransition?: unknown }).startViewTransition === 'function' &&
     typeof CSS.supports === 'function' &&
     CSS.supports('selector(:active-view-transition-type(forward))')
   );
@@ -107,7 +107,7 @@ export function startTypedViewTransition(
   types: string[],
 ): TypedViewTransition | null {
   if (!supportsTypedViewTransition()) return null;
-  const doc = document as Document & {
+  const doc = document as unknown as {
     startViewTransition: (opts: {
       update: () => Promise<void> | void;
       types: string[];
