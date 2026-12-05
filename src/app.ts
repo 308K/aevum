@@ -27,7 +27,6 @@ import {
   parseRoute,
   resolveDirection,
   startTypedViewTransition,
-  type NavEvent,
   type Route,
 } from './utils/router.js';
 
@@ -392,7 +391,7 @@ export class AevumApp extends LitElement {
    * - 跨路由时先预热懒加载 chunk，再按方向启动 Material 3 Shared X-Axis View Transition
    * - 系统边缘侧滑自带动画（hasUAVisualTransition）或用户偏好减弱动效时跳过自定义转场
    */
-  private onNavigate = (e: NavEvent) => {
+  private onNavigate = (e: NavigateEvent) => {
     if (!e.canIntercept || e.downloadRequest !== null || e.formData !== null) return;
     let nextUrl: URL;
     try {

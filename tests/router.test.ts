@@ -7,29 +7,30 @@ import {
   pushModalHistory,
   popModalHistory,
   isCurrentHistoryEntry,
-  type NavApi,
-  type NavHistoryEntry,
 } from '../src/utils/router.js';
 
 function createMockNav(entries: Array<{ url: string; key: string }>, currentIndex: number) {
-  const navEntries: NavHistoryEntry[] = entries.map((e, index) => ({
-    url: e.url,
-    key: e.key,
-    id: `id-${index}`,
-    index,
-    sameDocument: true,
-    getState: () => undefined,
-  }));
+  const navEntries: NavigationHistoryEntry[] = entries.map(
+    (e, index) =>
+      ({
+        url: e.url,
+        key: e.key,
+        id: `id-${index}`,
+        index,
+        sameDocument: true,
+        getState: () => undefined,
+      }) as unknown as NavigationHistoryEntry,
+  );
   const back = vi.fn();
   const navigate = vi.fn((url: string, opts?: { history?: string }) => {
-    const nextEntry: NavHistoryEntry = {
+    const nextEntry = {
       url,
       key: `key-${navEntries.length}`,
       id: `id-${navEntries.length}`,
       index: opts?.history === 'replace' ? currentIndex : navEntries.length,
       sameDocument: true,
       getState: () => undefined,
-    };
+    } as unknown as NavigationHistoryEntry;
     if (opts?.history === 'replace') {
       navEntries[currentIndex] = nextEntry;
     } else {
@@ -58,7 +59,7 @@ function createMockNav(entries: Array<{ url: string; key: string }>, currentInde
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
     dispatchEvent: vi.fn(),
-  } as unknown as NavApi;
+  } as unknown as Navigation;
 
   return { nav, back, navigate };
 }

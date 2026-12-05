@@ -7,80 +7,6 @@
 export type Route = 'home' | 'edit' | 'settings' | 'share-image';
 export type NavDirection = 'forward' | 'back' | 'none';
 
-/**
- * 轻量化 Navigation API 局部类型声明：
- * 兼容 TypeScript 5.7（lib.dom.d.ts 尚未内置），且不污染全局 Window/Document，
- * 升级至 TypeScript 6.0+ 后也不会与内置 lib.dom.d.ts 产生声明冲突。
- */
-export interface NavHistoryEntry {
-  readonly url: string | null;
-  readonly key: string;
-  readonly id: string;
-  readonly index: number;
-  readonly sameDocument: boolean;
-  getState(): unknown;
-}
-
-export interface NavDestination {
-  readonly url: string;
-  readonly key: string;
-  readonly id: string;
-  readonly index: number;
-  readonly sameDocument: boolean;
-  getState(): unknown;
-}
-
-export interface NavInterceptOptions {
-  handler?: () => Promise<void>;
-  focusReset?: 'after-transition' | 'manual';
-  scroll?: 'after-transition' | 'manual';
-}
-
-export interface NavEvent extends Event {
-  readonly navigationType: 'push' | 'replace' | 'reload' | 'traverse';
-  readonly destination: NavDestination;
-  readonly canIntercept: boolean;
-  readonly userInitiated: boolean;
-  readonly hashChange: boolean;
-  readonly signal: AbortSignal;
-  readonly downloadRequest: string | null;
-  readonly formData: FormData | null;
-  readonly info: unknown;
-  readonly hasUAVisualTransition?: boolean;
-  intercept(options?: NavInterceptOptions): void;
-}
-
-export interface NavApi {
-  readonly currentEntry: NavHistoryEntry | null;
-  readonly canGoBack: boolean;
-  readonly canGoForward: boolean;
-  entries(): NavHistoryEntry[];
-  navigate(
-    url: string,
-    options?: { state?: unknown; info?: unknown; history?: 'auto' | 'push' | 'replace' },
-  ): { committed: Promise<NavHistoryEntry>; finished: Promise<NavHistoryEntry> };
-  back(options?: { info?: unknown }): {
-    committed: Promise<NavHistoryEntry>;
-    finished: Promise<NavHistoryEntry>;
-  };
-  addEventListener(
-    type: 'navigate',
-    listener: (ev: NavEvent) => void,
-    options?: boolean | AddEventListenerOptions,
-  ): void;
-  removeEventListener(
-    type: 'navigate',
-    listener: (ev: NavEvent) => void,
-    options?: boolean | EventListenerOptions,
-  ): void;
-}
-
-export interface TypedViewTransition {
-  readonly updateCallbackDone: Promise<void>;
-  readonly ready: Promise<void>;
-  readonly finished: Promise<void>;
-}
-
 const ROUTE_DEPTH: Record<Route, number> = {
   home: 0,
   edit: 1,
@@ -88,32 +14,26 @@ const ROUTE_DEPTH: Record<Route, number> = {
   'share-image': 1,
 };
 
-export function getNavigation(): NavApi | undefined {
-  if (typeof window === 'undefined') return undefined;
-  return (window as unknown as { navigation?: NavApi }).navigation;
+export function getNavigation(): Navigation | undefined {
+  if (typeof window === 'undefined' || !('navigation' in window)) return undefined;
+  return window.navigation ?? undefined;
 }
 
 export function supportsTypedViewTransition(): boolean {
   if (typeof document === 'undefined' || typeof CSS === 'undefined') return false;
   return (
-    typeof (document as unknown as { startViewTransition?: unknown }).startViewTransition === 'function' &&
+    typeof document.startViewTransition === 'function' &&
     typeof CSS.supports === 'function' &&
     CSS.supports('selector(:active-view-transition-type(forward))')
   );
 }
 
 export function startTypedViewTransition(
-  update: () => Promise<void> | void,
+  update: ViewTransitionUpdateCallback,
   types: string[],
-): TypedViewTransition | null {
+): ViewTransition | null {
   if (!supportsTypedViewTransition()) return null;
-  const doc = document as unknown as {
-    startViewTransition: (opts: {
-      update: () => Promise<void> | void;
-      types: string[];
-    }) => TypedViewTransition;
-  };
-  return doc.startViewTransition({ update, types });
+  return document.startViewTransition({ update, types });
 }
 
 export function parseRoute(hash: string): Route {
@@ -127,7 +47,7 @@ export function parseRoute(hash: string): Route {
 export function resolveDirection(
   fromRoute: Route,
   toRoute: Route,
-  navType?: string,
+  navType?: NavigationType | string,
   fromIndex?: number,
   toIndex?: number,
 ): NavDirection {

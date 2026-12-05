@@ -29,7 +29,6 @@ import {
   navigateTo,
   popModalHistory,
   pushModalHistory,
-  type NavEvent,
 } from '../utils/router.js';
 import './time-display.js';
 
@@ -243,7 +242,7 @@ export class EventDetail extends LitElement {
   private closingByHistoryBack = false;
 
   /** 监听浏览器/移动端返回手势：离开本弹窗历史条目时自动关闭弹窗 */
-  private onNavBack = (e: NavEvent) => {
+  private onNavBack = (e: NavigateEvent) => {
     if (!this.modalEntryKey) return;
     const nav = getNavigation();
     if (nav?.currentEntry?.key !== this.modalEntryKey) return;
