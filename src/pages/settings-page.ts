@@ -222,6 +222,15 @@ export class SettingsPage extends LitElement {
       display: inline-flex;
       align-items: center;
     }
+    .danger-btn {
+      --md-filled-button-container-color: var(--md-sys-color-error);
+      --md-filled-button-label-text-color: var(--md-sys-color-on-error);
+      --md-filled-button-hover-label-text-color: var(--md-sys-color-on-error);
+      --md-filled-button-focus-label-text-color: var(--md-sys-color-on-error);
+      --md-filled-button-pressed-label-text-color: var(--md-sys-color-on-error);
+      --md-filled-button-hover-state-layer-color: var(--md-sys-color-on-error);
+      --md-filled-button-pressed-state-layer-color: var(--md-sys-color-on-error);
+    }
     /* 检查更新项：按钮文案随状态切换，需预留最长文案宽度以免左侧文字重排跳动 */
     .item-update .update-text {
       flex: 1;
@@ -1053,8 +1062,8 @@ export class SettingsPage extends LitElement {
           })()}
         </div>
         <div slot="actions">
-          <md-text-button @click=${() => this.tagDeleteDialog.close()}>${t('actionCancel')}</md-text-button>
-          <md-filled-button @click=${this.confirmDeleteTag}>${t('actionConfirmDelete')}</md-filled-button>
+          <md-text-button autofocus @click=${() => this.tagDeleteDialog.close()}>${t('actionCancel')}</md-text-button>
+          <md-filled-button class="danger-btn" @click=${this.confirmDeleteTag}>${t('actionConfirmDelete')}</md-filled-button>
         </div>
       </md-dialog>
 
@@ -1069,8 +1078,8 @@ export class SettingsPage extends LitElement {
           })()}
         </div>
         <div slot="actions">
-          <md-text-button @click=${() => this.themeDeleteDialog.close()}>${t('actionCancel')}</md-text-button>
-          <md-filled-button @click=${this.confirmDeleteTheme}>${t('actionConfirmDelete')}</md-filled-button>
+          <md-text-button autofocus @click=${() => this.themeDeleteDialog.close()}>${t('actionCancel')}</md-text-button>
+          <md-filled-button class="danger-btn" @click=${this.confirmDeleteTheme}>${t('actionConfirmDelete')}</md-filled-button>
         </div>
       </md-dialog>
 

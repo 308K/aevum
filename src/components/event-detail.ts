@@ -164,6 +164,27 @@ export class EventDetail extends LitElement {
       display: inline-flex;
       align-items: center;
     }
+    .danger-btn {
+      --md-filled-button-container-color: var(--md-sys-color-error);
+      --md-filled-button-label-text-color: var(--md-sys-color-on-error);
+      --md-filled-button-hover-label-text-color: var(--md-sys-color-on-error);
+      --md-filled-button-focus-label-text-color: var(--md-sys-color-on-error);
+      --md-filled-button-pressed-label-text-color: var(--md-sys-color-on-error);
+      --md-filled-button-hover-state-layer-color: var(--md-sys-color-on-error);
+      --md-filled-button-pressed-state-layer-color: var(--md-sys-color-on-error);
+    }
+    .danger-text-btn {
+      --md-text-button-label-text-color: var(--md-sys-color-error);
+      --md-text-button-hover-label-text-color: var(--md-sys-color-error);
+      --md-text-button-focus-label-text-color: var(--md-sys-color-error);
+      --md-text-button-pressed-label-text-color: var(--md-sys-color-error);
+      --md-text-button-icon-color: var(--md-sys-color-error);
+      --md-text-button-hover-icon-color: var(--md-sys-color-error);
+      --md-text-button-focus-icon-color: var(--md-sys-color-error);
+      --md-text-button-pressed-icon-color: var(--md-sys-color-error);
+      --md-text-button-hover-state-layer-color: var(--md-sys-color-error);
+      --md-text-button-pressed-state-layer-color: var(--md-sys-color-error);
+    }
     /* 头部标题 + 右上角关闭叉号（置于 content 槽内，避免关闭按钮混入弹窗可访问名称） */
     .dialog-head {
       display: flex;
@@ -204,9 +225,15 @@ export class EventDetail extends LitElement {
 
   /** 打开弹窗时的触发元素，关闭后恢复焦点（WCAG 2.4.3） */
   private restoreFocusTo: HTMLElement | null = null;
+  /** 正在从详情弹窗切换到删除确认弹窗（交替显示，避免 M3 弹窗叠层） */
+  private pendingConfirm = false;
+  /** 删除确认弹窗是否已执行删除（否则关闭后恢复详情弹窗） */
+  private confirmedDelete = false;
 
   open(id: string) {
     this.eventId = id;
+    this.pendingConfirm = false;
+    this.confirmedDelete = false;
     const active = document.activeElement;
     this.restoreFocusTo = active instanceof HTMLElement ? active : null;
     // 标记宿主，供应用级 Esc 通过 composedPath 识别（即使焦点不在弹窗内）
@@ -218,7 +245,10 @@ export class EventDetail extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     // 弹窗打开时路由可能直接卸载本组件；显式关闭并清理全局标记，避免 Esc 状态泄漏
+    this.pendingConfirm = false;
+    this.confirmedDelete = false;
     this.detailDialog?.close('route-leave');
+    this.confirmDialog?.close('route-leave');
     if (this.hasAttribute('overlay-open')) {
       this.removeAttribute('overlay-open');
       markOverlayClosed();
@@ -233,12 +263,35 @@ export class EventDetail extends LitElement {
     this.detailDialog.close();
   }
 
-  /** 弹窗关闭动画结束后（含 Esc / 遮罩点击）把焦点还给触发卡片 */
-  private onDialogClosed() {
-    this.removeAttribute('overlay-open');
-    markOverlayClosed();
+  private finishOverlay() {
+    if (this.hasAttribute('overlay-open')) {
+      this.removeAttribute('overlay-open');
+      markOverlayClosed();
+    }
     this.restoreFocusTo?.focus();
     this.restoreFocusTo = null;
+  }
+
+  /** 弹窗关闭动画结束后（含 Esc / 遮罩点击）：若切换到删除确认则接力打开，否则归还焦点 */
+  private onDialogClosed() {
+    if (!this.isConnected) return;
+    if (this.pendingConfirm) {
+      this.pendingConfirm = false;
+      this.confirmDialog.show();
+      return;
+    }
+    this.finishOverlay();
+  }
+
+  /** 删除确认弹窗关闭后：确认删除则结束弹层，取消/Esc/点击遮罩则恢复详情弹窗 */
+  private onConfirmClosed() {
+    if (!this.isConnected) return;
+    if (this.confirmedDelete) {
+      this.confirmedDelete = false;
+      this.finishOverlay();
+      return;
+    }
+    this.detailDialog.show();
   }
 
   private onEdit() {
@@ -248,7 +301,9 @@ export class EventDetail extends LitElement {
   }
 
   private onDeleteRequest() {
-    this.confirmDialog.show();
+    this.pendingConfirm = true;
+    this.confirmedDelete = false;
+    this.detailDialog.close('confirm-delete');
   }
 
   private onShareImage() {
@@ -260,13 +315,13 @@ export class EventDetail extends LitElement {
   }
 
   private onDeleteConfirm() {
+    this.confirmedDelete = true;
     if (this.eventId) {
       const ok = deleteEvent(this.eventId);
       if (!ok) toastError(t('toastStorageFull'));
       else toast(t('toastDeleted'));
     }
-    this.confirmDialog.close();
-    this.close();
+    this.confirmDialog.close('confirmed');
   }
 
   private formatRange(range: DateRange, calendar: CalendarId, locale: string): string {
@@ -360,7 +415,7 @@ export class EventDetail extends LitElement {
             : null}
         </div>
         <div slot="actions" class="actions">
-          <md-text-button @click=${this.onDeleteRequest}>
+          <md-text-button class="danger-text-btn" @click=${this.onDeleteRequest}>
             <span class="btn-icon" slot="icon">${icon('delete', 18)}</span>${t('actionDelete')}
           </md-text-button>
           <md-outlined-button @click=${this.onShareImage}>
@@ -372,12 +427,12 @@ export class EventDetail extends LitElement {
         </div>
       </md-dialog>
 
-      <md-dialog id="confirmDialog">
+      <md-dialog id="confirmDialog" @closed=${this.onConfirmClosed}>
         <div slot="headline">${t('deleteConfirmTitle')}</div>
         <div slot="content">${ev ? t('deleteConfirmBody', { name: ev.name }) : ''}</div>
         <div slot="actions">
-          <md-text-button @click=${() => this.confirmDialog.close()}>${t('actionCancel')}</md-text-button>
-          <md-filled-button @click=${this.onDeleteConfirm}>${t('actionConfirmDelete')}</md-filled-button>
+          <md-text-button autofocus @click=${() => this.confirmDialog.close()}>${t('actionCancel')}</md-text-button>
+          <md-filled-button class="danger-btn" @click=${this.onDeleteConfirm}>${t('actionConfirmDelete')}</md-filled-button>
         </div>
       </md-dialog>
     `;
