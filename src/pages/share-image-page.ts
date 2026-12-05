@@ -42,7 +42,7 @@ export class ShareImagePage extends LitElement {
     .card {
       background: color-mix(in oklch, var(--md-sys-color-surface-container) 82%, transparent);
       border: 1px solid color-mix(in oklch, var(--md-sys-color-outline-variant) 50%, transparent);
-      border-radius: 20px;
+      border-radius: var(--md-sys-shape-corner-medium);
       padding: 6px 20px;
     }
     .item {
@@ -145,7 +145,7 @@ export class ShareImagePage extends LitElement {
       padding: 4px;
       gap: 4px;
       background: var(--md-sys-color-surface-container);
-      border-radius: 999px;
+      border-radius: var(--md-sys-shape-corner-full);
     }
     .seg-btn {
       display: inline-flex;
@@ -153,7 +153,7 @@ export class ShareImagePage extends LitElement {
       gap: 6px;
       padding: 8px 16px;
       border: none;
-      border-radius: 999px;
+      border-radius: var(--md-sys-shape-corner-full);
       background: transparent;
       color: var(--md-sys-color-on-surface-variant);
       font: inherit;
@@ -205,7 +205,7 @@ export class ShareImagePage extends LitElement {
       display: flex;
       justify-content: center;
       padding: 16px;
-      border-radius: 24px;
+      border-radius: var(--md-sys-shape-corner-extra-large);
       background: var(--md-sys-color-surface-container);
       transition: background 0.2s ease;
     }
@@ -216,7 +216,7 @@ export class ShareImagePage extends LitElement {
       width: 100%;
       max-width: 360px;
       height: auto;
-      border-radius: 20px;
+      border-radius: var(--md-sys-shape-corner-medium);
       box-shadow: 0 12px 40px color-mix(in oklch, var(--md-sys-color-shadow) 35%, transparent);
       display: block;
     }
@@ -426,7 +426,7 @@ export class ShareImagePage extends LitElement {
       await copyEventShareImageToClipboard(ev, this.options);
       toast(t('toastImageCopied'));
     } catch {
-      toast(t('toastImageCopyFailed'));
+      toastError(t('toastImageCopyFailed'));
     } finally {
       this.copying = false;
     }
