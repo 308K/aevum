@@ -22,6 +22,7 @@ import { getTags, addTag, onTagsChange, tagDisplay, type TagDef } from '../store
 import { getLocale, onLocaleChange, t } from '../i18n.js';
 import { fileToDownscaledDataURL } from '../utils/image-file.js';
 import { isImeConfirmingEnter, markOverlayClosed, markOverlayOpen } from '../utils/keyboard.js';
+import { goBackOrHome } from '../utils/router.js';
 import { bgImageStyle, isSafeBgImage, sanitizeBgImage } from '../utils/bg-image.js';
 import { normalizeDateRanges } from '../utils/time-calc.js';
 import { icon } from '../icons.js';
@@ -946,7 +947,7 @@ export class EditPage extends LitElement {
       return;
     }
     toast(this.editId ? t('toastUpdated') : t('toastSaved'));
-    location.hash = '#/';
+    goBackOrHome(true);
   }
 
   private fieldValue(e: Event): string {
@@ -1242,7 +1243,7 @@ export class EditPage extends LitElement {
         </div>
 
         <div class="actions">
-          <md-text-button type="button" @click=${() => (location.hash = '#/')}>${t('actionCancel')}</md-text-button>
+          <md-text-button type="button" @click=${() => goBackOrHome()}>${t('actionCancel')}</md-text-button>
           <md-filled-button type="submit">
             <span slot="icon" style="display:inline-flex">${icon('check', 18)}</span>${t('actionSave')}
           </md-filled-button>
