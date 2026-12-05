@@ -67,6 +67,8 @@ export const zhCN = {
   calYearMonthKeyboardHint: '使用方向键在年份与月份间移动，Home与End跳到首项或末项，回车或空格选择，Esc返回日历。',
   calYearViewHint: '点击年份快速跳转',
   calMonthViewHint: '点击月份快速跳转',
+  calExpand: '展开日历',
+  calCollapse: '收起日历',
   fieldPreciseTime: '精确时间',
   fieldPreciseTimeHint: '开启后可设置具体时分',
   fieldGranularity: '时间展示粒度',

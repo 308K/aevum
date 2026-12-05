@@ -65,6 +65,8 @@ export const enUS: LocaleDict = {
   calYearMonthKeyboardHint: 'Use arrow keys to move between years and months, Home/End for first or last item, Enter or Space to select, and Escape to return to the calendar.',
   calYearViewHint: 'Click a year to jump',
   calMonthViewHint: 'Click a month to jump',
+  calExpand: 'Expand calendar',
+  calCollapse: 'Collapse calendar',
   fieldPreciseTime: 'Precise time',
   fieldPreciseTimeHint: 'Enable to set hours and minutes',
   fieldGranularity: 'Display granularity',
