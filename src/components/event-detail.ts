@@ -23,6 +23,14 @@ import { icon } from '../icons.js';
 import { toast, toastError } from './app-snackbar.js';
 import { bgImageStyle, isSafeBgImage } from '../utils/bg-image.js';
 import { markOverlayOpen, markOverlayClosed } from '../utils/keyboard.js';
+import {
+  getNavigation,
+  isCurrentHistoryEntry,
+  navigateTo,
+  popModalHistory,
+  pushModalHistory,
+  type NavEvent,
+} from '../utils/router.js';
 import './time-display.js';
 
 const CAL_I18N_KEYS: Record<string, string> = {
@@ -229,24 +237,56 @@ export class EventDetail extends LitElement {
   private pendingConfirm = false;
   /** 删除确认弹窗是否已执行删除（否则关闭后恢复详情弹窗） */
   private confirmedDelete = false;
+  /** Navigation API 为本弹窗推入的历史条目 key，用于支持移动端返回手势关闭 */
+  private modalEntryKey: string | null = null;
+  /** 标记由移动端/浏览器返回手势触发关闭，避免确认弹窗关闭时再回弹详情弹窗 */
+  private closingByHistoryBack = false;
+
+  /** 监听浏览器/移动端返回手势：离开本弹窗历史条目时自动关闭弹窗 */
+  private onNavBack = (e: NavEvent) => {
+    if (!this.modalEntryKey) return;
+    const nav = getNavigation();
+    if (nav?.currentEntry?.key !== this.modalEntryKey) return;
+    if (e.destination.key === this.modalEntryKey) return;
+    this.modalEntryKey = null;
+    this.closingByHistoryBack = true;
+    this.pendingConfirm = false;
+    this.confirmedDelete = false;
+    this.confirmDialog?.close('nav-back');
+    this.detailDialog?.close('nav-back');
+  };
+
+  private bindNavBack() {
+    getNavigation()?.addEventListener('navigate', this.onNavBack);
+  }
+
+  private unbindNavBack() {
+    getNavigation()?.removeEventListener('navigate', this.onNavBack);
+  }
 
   open(id: string) {
     this.eventId = id;
     this.pendingConfirm = false;
     this.confirmedDelete = false;
+    this.closingByHistoryBack = false;
     const active = document.activeElement;
     this.restoreFocusTo = active instanceof HTMLElement ? active : null;
     // 标记宿主，供应用级 Esc 通过 composedPath 识别（即使焦点不在弹窗内）
     this.setAttribute('overlay-open', '');
     markOverlayOpen();
+    this.modalEntryKey = pushModalHistory('event-detail', { eventId: id });
+    if (this.modalEntryKey) this.bindNavBack();
     this.detailDialog.show();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     // 弹窗打开时路由可能直接卸载本组件；显式关闭并清理全局标记，避免 Esc 状态泄漏
+    this.unbindNavBack();
+    this.modalEntryKey = null;
     this.pendingConfirm = false;
     this.confirmedDelete = false;
+    this.closingByHistoryBack = false;
     this.detailDialog?.close('route-leave');
     this.confirmDialog?.close('route-leave');
     if (this.hasAttribute('overlay-open')) {
@@ -264,10 +304,15 @@ export class EventDetail extends LitElement {
   }
 
   private finishOverlay() {
+    this.unbindNavBack();
+    const key = this.modalEntryKey;
+    this.modalEntryKey = null;
+    this.closingByHistoryBack = false;
     if (this.hasAttribute('overlay-open')) {
       this.removeAttribute('overlay-open');
       markOverlayClosed();
     }
+    popModalHistory(key);
     this.restoreFocusTo?.focus();
     this.restoreFocusTo = null;
   }
@@ -283,10 +328,10 @@ export class EventDetail extends LitElement {
     this.finishOverlay();
   }
 
-  /** 删除确认弹窗关闭后：确认删除则结束弹层，取消/Esc/点击遮罩则恢复详情弹窗 */
+  /** 删除确认弹窗关闭后：确认删除或返回手势触发则结束弹层，取消/Esc/点击遮罩则恢复详情弹窗 */
   private onConfirmClosed() {
     if (!this.isConnected) return;
-    if (this.confirmedDelete) {
+    if (this.confirmedDelete || this.closingByHistoryBack) {
       this.confirmedDelete = false;
       this.finishOverlay();
       return;
@@ -294,10 +339,19 @@ export class EventDetail extends LitElement {
     this.detailDialog.show();
   }
 
+  /** 离开弹窗直接跳往子页时复用弹窗历史条目，避免先 back 再 push 的竞态与多余历史栈 */
+  private consumeModalEntryForReplace(): boolean {
+    const canReplace = isCurrentHistoryEntry(this.modalEntryKey);
+    this.unbindNavBack();
+    this.modalEntryKey = null;
+    return canReplace;
+  }
+
   private onEdit() {
     const id = this.eventId;
+    const replace = this.consumeModalEntryForReplace();
     this.close();
-    if (id) location.hash = `#/edit?id=${encodeURIComponent(id)}`;
+    if (id) navigateTo(`#/edit?id=${encodeURIComponent(id)}`, { replace });
   }
 
   private onDeleteRequest() {
@@ -309,9 +363,10 @@ export class EventDetail extends LitElement {
   private onShareImage() {
     const id = this.eventId;
     if (!id) return;
+    const replace = this.consumeModalEntryForReplace();
     this.close();
     // 路由到专用的「保存为图片」页面，预选当前事件以便自定义主题/背景/卡片覆盖
-    location.hash = `#/share-image?id=${encodeURIComponent(id)}`;
+    navigateTo(`#/share-image?id=${encodeURIComponent(id)}`, { replace });
   }
 
   private onDeleteConfirm() {

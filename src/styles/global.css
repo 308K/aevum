@@ -98,3 +98,92 @@ md-filter-chip {
     border-radius: var(--md-sys-shape-corner-extra-small);
   }
 }
+
+/* Material 3 Shared X-Axis 页面转场（配合 Navigation API 与 View Transitions API） */
+:root {
+  --m3-easing-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --m3-easing-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --m3-axis-shift: 30px;
+}
+
+::view-transition-group(app-topbar) {
+  z-index: 10;
+}
+
+::view-transition-group(app-fab) {
+  z-index: 20;
+}
+
+/* 保持全局 OKLCH 背景静止，不随页面内容闪烁 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+/* 前进（首页 → 子页）：旧页左移淡出，新页从右滑入 */
+html:active-view-transition-type(forward)::view-transition-old(app-page) {
+  animation: m3-exit-left 150ms var(--m3-easing-exit) both;
+}
+html:active-view-transition-type(forward)::view-transition-new(app-page) {
+  animation: m3-enter-from-right 300ms var(--m3-easing-enter) 40ms both;
+}
+
+/* 返回（子页 → 首页）：旧页右移淡出，新页从左滑入 */
+html:active-view-transition-type(back)::view-transition-old(app-page) {
+  animation: m3-exit-right 150ms var(--m3-easing-exit) both;
+}
+html:active-view-transition-type(back)::view-transition-new(app-page) {
+  animation: m3-enter-from-left 300ms var(--m3-easing-enter) 40ms both;
+}
+
+/* FAB 原地缩放淡入淡出 */
+::view-transition-old(app-fab) {
+  animation: m3-fab-out 150ms var(--m3-easing-exit) both;
+}
+::view-transition-new(app-fab) {
+  animation: m3-fab-in 220ms var(--m3-easing-enter) 60ms both;
+}
+
+@keyframes m3-exit-left {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--m3-axis-shift) * -1));
+  }
+}
+@keyframes m3-enter-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(var(--m3-axis-shift));
+  }
+}
+@keyframes m3-exit-right {
+  to {
+    opacity: 0;
+    transform: translateX(var(--m3-axis-shift));
+  }
+}
+@keyframes m3-enter-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--m3-axis-shift) * -1));
+  }
+}
+@keyframes m3-fab-out {
+  to {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+@keyframes m3-fab-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0.01ms !important;
+  }
+}

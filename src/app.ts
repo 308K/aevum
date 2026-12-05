@@ -20,13 +20,22 @@ import {
   isOverlayOpenGlobally,
 } from './utils/keyboard.js';
 import { STORAGE_ERROR_EVENT } from './utils/storage.js';
+import {
+  getNavigation,
+  goBackOrHome,
+  navigateTo,
+  parseRoute,
+  resolveDirection,
+  startTypedViewTransition,
+  type NavEvent,
+  type Route,
+} from './utils/router.js';
 
 /* 首屏页面立即加载（主页是初始视图） */
 import './pages/home-page.js';
 import './components/app-snackbar.js';
 
 /* 非首屏页面按路由懒加载；加载状态独立跟踪，失败后可重试 */
-type Route = 'home' | 'edit' | 'settings' | 'share-image';
 type PageLoadStatus = 'loading' | 'ready' | 'error';
 const _pageLoaders: Record<Exclude<Route, 'home'>, () => Promise<unknown>> = {
   edit: () => import('./pages/edit-page.js'),
@@ -34,6 +43,7 @@ const _pageLoaders: Record<Exclude<Route, 'home'>, () => Promise<unknown>> = {
   'share-image': () => import('./pages/share-image-page.js'),
 };
 const _pageStatus = new Map<Exclude<Route, 'home'>, PageLoadStatus>();
+const _pagePromises = new Map<Exclude<Route, 'home'>, Promise<void>>();
 
 @customElement('aevum-app')
 export class AevumApp extends LitElement {
@@ -44,6 +54,7 @@ export class AevumApp extends LitElement {
       text-autospace: normal;
     }
     .topbar {
+      view-transition-name: app-topbar;
       position: sticky;
       top: 0;
       z-index: 10;
@@ -180,6 +191,7 @@ export class AevumApp extends LitElement {
       padding: 12px 16px 120px;
     }
     .fab {
+      view-transition-name: app-fab;
       position: fixed;
       right: max(20px, calc(50vw - var(--app-max-width, 720px) / 2 + 20px));
       bottom: var(--app-fab-bottom, 24px);
@@ -190,7 +202,12 @@ export class AevumApp extends LitElement {
       display: inline-flex;
     }
     .page {
-      animation: fade-in 0.22s ease;
+      view-transition-name: app-page;
+    }
+    @supports not (view-transition-name: none) {
+      .page {
+        animation: fade-in 0.22s ease;
+      }
     }
     @keyframes fade-in {
       from {
@@ -302,11 +319,16 @@ export class AevumApp extends LitElement {
     this.unsubUpdate = onUpdateState((next) => {
       this.updateStatus = next.status;
     });
-    window.addEventListener('hashchange', this.onHashChange);
+    const nav = getNavigation();
+    if (nav) {
+      nav.addEventListener('navigate', this.onNavigate);
+    } else {
+      window.addEventListener('hashchange', this.onHashChange);
+    }
     // 冒泡阶段：组件/浏览器先处理 Esc，本层只兜底「无人处理」的情况
     window.addEventListener('keydown', this.onGlobalKeydown);
     window.addEventListener(STORAGE_ERROR_EVENT, this.onStorageError);
-    this.onHashChange();
+    this.syncRouteFromHash(location.hash);
   }
 
   disconnectedCallback() {
@@ -315,7 +337,12 @@ export class AevumApp extends LitElement {
     this.unsubLocale?.();
     this.unsubInstall?.();
     this.unsubUpdate?.();
-    window.removeEventListener('hashchange', this.onHashChange);
+    const nav = getNavigation();
+    if (nav) {
+      nav.removeEventListener('navigate', this.onNavigate);
+    } else {
+      window.removeEventListener('hashchange', this.onHashChange);
+    }
     window.removeEventListener('keydown', this.onGlobalKeydown);
     window.removeEventListener(STORAGE_ERROR_EVENT, this.onStorageError);
   }
@@ -340,14 +367,8 @@ export class AevumApp extends LitElement {
     this.themeMode = applyTheme(s);
   }
 
-  private onHashChange = () => {
-    const hash = location.hash || '#/';
-    const path = hash.split('?')[0];
-    if (path.startsWith('#/edit')) this.route = 'edit';
-    else if (path.startsWith('#/settings')) this.route = 'settings';
-    else if (path.startsWith('#/share-image')) this.route = 'share-image';
-    else this.route = 'home';
-
+  private syncRouteFromHash(hash: string) {
+    this.route = parseRoute(hash);
     if (this.route === 'home') {
       this.routeLoading = null;
       this.routeError = null;
@@ -355,21 +376,102 @@ export class AevumApp extends LitElement {
       const status = _pageStatus.get(this.route);
       this.routeLoading = status === 'loading' ? this.route : null;
       this.routeError = status === 'error' ? this.route : null;
-      this.loadRoutePage(this.route);
+      void this.loadRoutePage(this.route);
     }
     // 路由切换时重建编辑页（保证表单按 id 重新初始化）
     this.requestUpdate();
+  }
+
+  private onHashChange = () => {
+    this.syncRouteFromHash(location.hash);
+  };
+
+  /**
+   * Navigation API 拦截器：
+   * - 同路由且为弹层历史条目（info.modal）时静默拦截，不触发页面转场或重绘
+   * - 跨路由时先预热懒加载 chunk，再按方向启动 Material 3 Shared X-Axis View Transition
+   * - 系统边缘侧滑自带动画（hasUAVisualTransition）或用户偏好减弱动效时跳过自定义转场
+   */
+  private onNavigate = (e: NavEvent) => {
+    if (!e.canIntercept || e.downloadRequest !== null || e.formData !== null) return;
+    let nextUrl: URL;
+    try {
+      nextUrl = new URL(e.destination.url);
+    } catch {
+      return;
+    }
+    if (
+      nextUrl.origin !== location.origin ||
+      nextUrl.pathname !== location.pathname ||
+      nextUrl.search !== location.search
+    ) {
+      return;
+    }
+
+    const prevRoute = this.route;
+    const nextRoute = parseRoute(nextUrl.hash);
+    const info = e.info as { modal?: boolean } | null | undefined;
+
+    // 弹层同页历史条目（如 event-detail 打开/关闭）：静默提交，避免触发页面重渲染或转场
+    if (prevRoute === nextRoute && (info?.modal || nextUrl.hash === location.hash)) {
+      e.intercept();
+      return;
+    }
+
+    const nav = getNavigation();
+    const dir = resolveDirection(
+      prevRoute,
+      nextRoute,
+      e.navigationType,
+      nav?.currentEntry?.index,
+      e.destination.index,
+    );
+
+    e.intercept({
+      handler: async () => {
+        if (nextRoute !== 'home') {
+          await this.loadRoutePage(nextRoute);
+        }
+        if (e.signal.aborted) return;
+
+        const commit = async () => {
+          this.syncRouteFromHash(nextUrl.hash);
+          await this.updateComplete;
+        };
+
+        const reduced =
+          typeof matchMedia === 'function' &&
+          matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (e.hasUAVisualTransition || reduced || dir === 'none') {
+          await commit();
+          return;
+        }
+
+        const vt = startTypedViewTransition(commit, [dir]);
+        if (vt) {
+          try {
+            await vt.updateCallbackDone;
+          } catch {
+            // 连续快速跳转导致前一次转场被中断时静默忽略
+          }
+        } else {
+          await commit();
+        }
+      },
+    });
   };
 
   /** 懒加载非首屏页面组件；成功前不标记 ready，失败保留可重试状态 */
-  private loadRoutePage(route: Exclude<Route, 'home'>) {
+  private loadRoutePage(route: Exclude<Route, 'home'>): Promise<void> {
     const status = _pageStatus.get(route);
-    if (status === 'ready' || status === 'loading') return;
+    if (status === 'ready') return Promise.resolve();
+    const inflight = _pagePromises.get(route);
+    if (inflight) return inflight;
     const loader = _pageLoaders[route];
-    if (!loader) return;
+    if (!loader) return Promise.resolve();
     _pageStatus.set(route, 'loading');
     if (this.route === route) this.routeLoading = route;
-    loader()
+    const p = loader()
       .then(() => {
         _pageStatus.set(route, 'ready');
         if (this.route === route) {
@@ -386,7 +488,12 @@ export class AevumApp extends LitElement {
           this.routeError = route;
         }
         this.requestUpdate();
+      })
+      .finally(() => {
+        _pagePromises.delete(route);
       });
+    _pagePromises.set(route, p);
+    return p;
   }
 
   private retryRouteLoad() {
@@ -396,19 +503,19 @@ export class AevumApp extends LitElement {
   }
 
   private goHome() {
-    location.hash = '#/';
+    goBackOrHome();
   }
 
   private goSettings() {
-    location.hash = '#/settings';
+    navigateTo('#/settings');
   }
 
   private goShareImage() {
-    location.hash = '#/share-image';
+    navigateTo('#/share-image');
   }
 
   private goEdit() {
-    location.hash = '#/edit';
+    navigateTo('#/edit');
   }
 
   private toggleTheme() {
