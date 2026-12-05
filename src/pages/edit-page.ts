@@ -207,12 +207,72 @@ export class EditPage extends LitElement {
       overscroll-behavior: contain;
       background: color-mix(in oklch, var(--md-sys-color-scrim) 32%, transparent);
     }
+    .date-dialog.expanded[open] {
+      display: flex;
+      flex-direction: column;
+      width: 400px;
+      max-width: calc(100vw - 32px);
+      height: min(86dvh, 760px);
+      max-height: calc(100dvh - 32px);
+      overflow: hidden;
+    }
+    .date-dialog.expanded date-calendar {
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .date-picker-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      flex: none;
+      height: 56px;
+      box-sizing: border-box;
+      padding: 8px 12px 0;
+    }
+    .date-picker-topbar-end {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .date-picker-topbar md-text-button {
+      --md-text-button-label-text-color: var(--md-sys-color-primary);
+    }
+    .date-picker-icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      flex: none;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--md-sys-color-on-surface-variant);
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .date-picker-icon-btn:hover {
+      background: color-mix(in oklch, var(--md-sys-color-on-surface-variant) 8%, transparent);
+    }
+    .date-picker-icon-btn:focus-visible {
+      outline: 2px solid var(--md-sys-color-primary);
+      outline-offset: 2px;
+    }
     .date-picker-header {
       display: flex;
       flex-direction: column;
+      flex: none;
       height: 128px;
       box-sizing: border-box;
       padding: 16px 24px 12px;
+    }
+    .date-picker-header.expanded {
+      height: auto;
+      padding: 4px 24px 14px;
+      gap: 8px;
     }
     .date-picker-supporting {
       color: var(--md-sys-color-on-surface-variant);
@@ -220,9 +280,17 @@ export class EditPage extends LitElement {
       font-weight: 500;
       line-height: 20px;
     }
+    .date-picker-headline-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 36px;
+    }
     .date-picker-headline {
+      flex: 1;
       min-width: 0;
-      margin: 40px 0 0;
+      margin: 0;
       overflow: hidden;
       color: var(--md-sys-color-on-surface);
       font-size: 2rem;
@@ -231,8 +299,15 @@ export class EditPage extends LitElement {
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .date-picker-header.expanded .date-picker-headline {
+      font-size: 1.5rem;
+      line-height: 32px;
+    }
     .date-picker-headline.range {
       font-size: 1.75rem;
+    }
+    .date-picker-header.expanded .date-picker-headline.range {
+      font-size: 1.375rem;
     }
     .date-picker-divider {
       height: 1px;
@@ -250,8 +325,18 @@ export class EditPage extends LitElement {
     .date-picker-actions md-text-button {
       --md-text-button-label-text-color: var(--md-sys-color-primary);
     }
+    @media (max-width: 600px) {
+      .date-dialog.expanded[open] {
+        width: 100vw;
+        max-width: 100vw;
+        height: 100dvh;
+        max-height: 100dvh;
+        margin: 0;
+        border-radius: 0;
+      }
+    }
     @media (max-width: 380px) {
-      .date-dialog {
+      .date-dialog:not(.expanded) {
         max-width: calc(100vw - 24px);
       }
       .date-picker-header {
@@ -426,6 +511,7 @@ export class EditPage extends LitElement {
   @state() private draftRangeStart = '';
   @state() private draftRangeEnd = '';
   @state() private pickerSession = 0;
+  @state() private pickerExpanded = false;
   @state() private addingRange = false;
   @state() private editId: string | null = null;
   @state() private name = '';
@@ -561,6 +647,7 @@ export class EditPage extends LitElement {
   private async openDatePicker(draft?: { start: string; end: string }) {
     if (this.dateDialog.open) return;
     this.pickerSession += 1;
+    this.pickerExpanded = false;
     this.draftDate = toISO(this.gregDate);
     this.draftRangeStart = draft ? draft.start : this.rangeStart;
     this.draftRangeEnd = draft ? draft.end : this.rangeEnd;
@@ -588,6 +675,7 @@ export class EditPage extends LitElement {
   }
 
   private onDateDialogClosed() {
+    this.pickerExpanded = false;
     if (!this.hasAttribute('overlay-open')) return;
     this.removeAttribute('overlay-open');
     markOverlayClosed();
@@ -920,17 +1008,60 @@ export class EditPage extends LitElement {
         </button>
         <dialog
           id="dateDialog"
-          class="date-dialog"
+          class="date-dialog ${this.pickerExpanded ? 'expanded' : ''}"
           aria-labelledby="datePickerTitle"
           closedby="any"
           @close=${this.onDateDialogClosed}
         >
-          <div class="date-picker-header">
-            <div class="date-picker-supporting">${this.rangeMode ? t('calSelectDateRange') : t('calSelectDate')}</div>
-            <h2 class="date-picker-headline ${this.rangeMode ? 'range' : ''}" id="datePickerTitle">
-              ${this.pickerHeadline()}
-            </h2>
-          </div>
+          ${this.pickerExpanded
+            ? html`
+                <div class="date-picker-topbar">
+                  <button
+                    type="button"
+                    class="date-picker-icon-btn"
+                    aria-label=${t('actionClose')}
+                    title=${t('actionClose')}
+                    @click=${this.closeDatePicker}
+                  >${icon('close', 22)}</button>
+                  <div class="date-picker-topbar-end">
+                    <button
+                      type="button"
+                      class="date-picker-icon-btn"
+                      aria-label=${t('calCollapse')}
+                      title=${t('calCollapse')}
+                      @click=${() => { this.pickerExpanded = false; }}
+                    >${icon('closeFullscreen', 20)}</button>
+                    <md-text-button
+                      type="button"
+                      ?disabled=${this.rangeMode && (!this.draftRangeStart || !this.draftRangeEnd)}
+                      @click=${this.confirmDatePicker}
+                    >${t('actionOK')}</md-text-button>
+                  </div>
+                </div>
+                <div class="date-picker-header expanded">
+                  <div class="date-picker-supporting">${this.rangeMode ? t('calSelectDateRange') : t('calSelectDate')}</div>
+                  <h2 class="date-picker-headline ${this.rangeMode ? 'range' : ''}" id="datePickerTitle">
+                    ${this.pickerHeadline()}
+                  </h2>
+                </div>
+              `
+            : html`
+                <div class="date-picker-header">
+                  <div class="date-picker-supporting">${this.rangeMode ? t('calSelectDateRange') : t('calSelectDate')}</div>
+                  <div class="date-picker-headline-row">
+                    <h2 class="date-picker-headline ${this.rangeMode ? 'range' : ''}" id="datePickerTitle">
+                      ${this.pickerHeadline()}
+                    </h2>
+                    <button
+                      type="button"
+                      class="date-picker-icon-btn"
+                      aria-label=${t('calExpand')}
+                      title=${t('calExpand')}
+                      @click=${() => { this.pickerExpanded = true; }}
+                    >${icon('openInFull', 20)}</button>
+                  </div>
+                </div>
+              `}
           <div class="date-picker-divider"></div>
           ${keyed(
             `${this.calendar}:${this.rangeMode}:${this.pickerSession}`,
@@ -941,6 +1072,7 @@ export class EditPage extends LitElement {
                   .rangeMode=${true}
                   .rangeEnd=${this.draftRangeEnd}
                   .maxDate=${this.todayISO()}
+                  .expanded=${this.pickerExpanded}
                   @range-change=${(e: CustomEvent<DateRange>) => {
                     this.draftRangeStart = e.detail.start;
                     this.draftRangeEnd = e.detail.end ?? '';
@@ -949,17 +1081,22 @@ export class EditPage extends LitElement {
               : html`<date-calendar
                   .calendar=${this.calendar}
                   .value=${this.draftDate}
+                  .expanded=${this.pickerExpanded}
                   @date-change=${(e: CustomEvent<string>) => (this.draftDate = e.detail)}
                 ></date-calendar>`
           )}
-          <div class="date-picker-actions">
-            <md-text-button type="button" @click=${this.closeDatePicker}>${t('actionCancel')}</md-text-button>
-            <md-text-button
-              type="button"
-              ?disabled=${this.rangeMode && (!this.draftRangeStart || !this.draftRangeEnd)}
-              @click=${this.confirmDatePicker}
-            >${t('actionOK')}</md-text-button>
-          </div>
+          ${this.pickerExpanded
+            ? null
+            : html`
+                <div class="date-picker-actions">
+                  <md-text-button type="button" @click=${this.closeDatePicker}>${t('actionCancel')}</md-text-button>
+                  <md-text-button
+                    type="button"
+                    ?disabled=${this.rangeMode && (!this.draftRangeStart || !this.draftRangeEnd)}
+                    @click=${this.confirmDatePicker}
+                  >${t('actionOK')}</md-text-button>
+                </div>
+              `}
         </dialog>
         ${this.rangeMode
           ? html`<div class="hint-text">${t('rangePickerHint')}</div>
