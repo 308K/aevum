@@ -10,6 +10,8 @@ import {
   sameCalendarMonth,
   keysFromGregorian,
   formatYearMonthHeader,
+  formatCalendarMonthLabel,
+  formatEventDate,
   type DateSelection,
 } from '../src/utils/calendar.js';
 
@@ -252,5 +254,26 @@ describe('元年格式化（中文）', () => {
   });
   it('formatYearMonthHeader 昭和64年1月', () => {
     expect(formatYearMonthHeader(cal, '昭和|64', '1', 'zh-CN')).toBe('昭和64年1月');
+  });
+});
+
+describe('日本历目标日期与月中改元月份标题', () => {
+  it('formatEventDate 中文必带年号且元年显示为元年', () => {
+    expect(formatEventDate('2026-12-05', cal, 'zh-CN')).toBe('令和8年12月5日');
+    expect(formatEventDate('1989-01-07', cal, 'zh-CN')).toBe('昭和64年1月7日');
+    expect(formatEventDate('1989-01-08', cal, 'zh-CN')).toBe('平成元年1月8日');
+    expect(formatEventDate('2019-05-01', cal, 'zh-CN')).toBe('令和元年5月1日');
+  });
+
+  it('formatEventDate 英文包含年号', () => {
+    expect(formatEventDate('2026-12-05', cal, 'en-US')).toContain('Reiwa');
+  });
+
+  it('formatCalendarMonthLabel 在月中改元月跟随选中日年号，未选中本月时显示双年号', () => {
+    const cells = monthCalendarDays(cal, '昭和|64', '1', 'zh-CN');
+    expect(formatCalendarMonthLabel(cal, '昭和|64', '1', cells, new Date(1989, 0, 7), 'zh-CN')).toBe('昭和64年1月');
+    expect(formatCalendarMonthLabel(cal, '昭和|64', '1', cells, new Date(1989, 0, 8), 'zh-CN')).toBe('平成元年1月');
+    expect(formatCalendarMonthLabel(cal, '平成|1', '1', cells, new Date(1989, 0, 7), 'zh-CN')).toBe('昭和64年1月');
+    expect(formatCalendarMonthLabel(cal, '昭和|64', '1', cells, new Date(2026, 11, 5), 'zh-CN')).toBe('昭和64年1月 / 平成元年1月');
   });
 });

@@ -887,7 +887,27 @@ export function formatEventDate(dateISO: string, cal: CalendarId, displayLocale:
     return `${p.relatedYear}年 ${p.yearName}年 ${p.month}${lunarDayName(p.day ?? '')}`;
   }
   if (cal === 'japanese') {
-    return fmt(displayLocale, 'japanese', { year: 'numeric', month: 'long', day: 'numeric', era: 'long' }).format(date);
+    const jp = partsOf(fmt('ja-JP', 'japanese', { year: 'numeric', month: 'numeric', day: 'numeric', era: 'long' }), date);
+    if (displayLocale.startsWith('zh')) {
+      // 部分浏览器/新版 ICU 下 zh-CN-u-ca-japanese 传 era:'long' 会丢失年号（输出如 "8年12月5日"），
+      // 改为基于 ja-JP 的权威年号与年数拼装，并与中文元年习惯（"元年"）保持一致
+      const era = jp.era ?? '';
+      const yr = jp.year === '1' ? '元' : (jp.year ?? '');
+      return `${era}${yr}年${m}月${d}日`;
+    }
+    const parts = fmt(displayLocale, 'japanese', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      era: 'long',
+    }).formatToParts(date);
+    const formatted = parts.map((p) => p.value).join('');
+    if (parts.some((p) => p.type === 'era' && p.value)) {
+      return formatted;
+    }
+    const fallbackEra =
+      partsOf(fmt('en-US', 'japanese', { year: 'numeric', era: 'long' }), date).era ?? jp.era ?? '';
+    return fallbackEra ? `${formatted} ${fallbackEra}`.trim() : formatted;
   }
   if (cal === 'hebrew' && displayLocale.startsWith('zh')) {
     const k = keysFromGregorian(date, 'hebrew');
@@ -1035,4 +1055,37 @@ export function formatYearMonthHeader(
   const era = eraName(cal, 'zh-CN');
   const yearNum = yearKey.split('|')[1] ?? '';
   return `${era}${yearNum}年${monthNum}月`;
+}
+
+/**
+ * 计算日历月份表头/展开分区标题：
+ * - 日本和历月中改元月（如 1989-01：昭和64年1月1–7日 / 平成元年1月8–31日）：
+ *   1. 若 anchor（焦点日或选中日）落在本月内，返回 anchor 所在真实年号（如 昭和64年1月 / 平成元年1月）
+ *   2. 否则若本月首尾日跨年号（月中改元），返回双年号标注（如 昭和64年1月 / 平成元年1月）
+ *   3. 普通月份返回月首年号表头
+ * - 其他历法直接复用 formatYearMonthHeader
+ */
+export function formatCalendarMonthLabel(
+  cal: CalendarId,
+  yearKey: string,
+  monthKey: string,
+  cells: CalDayCell[],
+  anchor: Date | null,
+  displayLocale = 'zh-CN',
+): string {
+  if (cal === 'japanese' && cells.length > 0) {
+    if (anchor && sameCalendarMonth(anchor, cells[0].greg, 'japanese')) {
+      const k = keysFromGregorian(anchor, 'japanese');
+      return formatYearMonthHeader('japanese', k.yearKey, k.monthKey, displayLocale);
+    }
+    const firstK = keysFromGregorian(cells[0].greg, 'japanese');
+    const lastK = keysFromGregorian(cells[cells.length - 1].greg, 'japanese');
+    const startLabel = formatYearMonthHeader('japanese', firstK.yearKey, firstK.monthKey, displayLocale);
+    if (firstK.yearKey !== lastK.yearKey) {
+      const endLabel = formatYearMonthHeader('japanese', lastK.yearKey, lastK.monthKey, displayLocale);
+      return `${startLabel} / ${endLabel}`;
+    }
+    return startLabel;
+  }
+  return formatYearMonthHeader(cal, yearKey, monthKey, displayLocale);
 }
