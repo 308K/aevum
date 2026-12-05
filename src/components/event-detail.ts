@@ -70,7 +70,7 @@ export class EventDetail extends LitElement {
       position: relative;
       text-align: center;
       padding: 8px 0 16px;
-      border-radius: 20px;
+      border-radius: var(--md-sys-shape-corner-medium);
       overflow: hidden;
     }
     .hero.has-bg {
@@ -125,7 +125,7 @@ export class EventDetail extends LitElement {
     }
     .tag {
       padding: 3px 10px;
-      border-radius: 8px;
+      border-radius: var(--md-sys-shape-corner-small);
       font-size: 0.75rem;
       font-weight: 500;
       color: var(--tag-fg);

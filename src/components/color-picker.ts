@@ -126,14 +126,14 @@ export class ColorPicker extends LitElement {
       gap: 12px;
       background: var(--md-sys-color-surface-container-high);
       border: 1px solid var(--md-sys-color-outline-variant);
-      border-radius: 16px;
+      border-radius: var(--md-sys-shape-corner-large);
       box-shadow: 0 10px 34px rgba(0, 0, 0, 0.4);
     }
     .sv {
       position: relative;
       width: 100%;
       height: 158px;
-      border-radius: 10px;
+      border-radius: var(--md-sys-shape-corner-small);
       cursor: crosshair;
       touch-action: none;
     }
@@ -141,7 +141,7 @@ export class ColorPicker extends LitElement {
       position: relative;
       width: 100%;
       height: 14px;
-      border-radius: 7px;
+      border-radius: var(--md-sys-shape-corner-full);
       cursor: pointer;
       touch-action: none;
       background: linear-gradient(
@@ -186,7 +186,7 @@ export class ColorPicker extends LitElement {
       color: var(--md-sys-color-on-surface);
       background: var(--md-sys-color-surface);
       border: 1px solid var(--md-sys-color-outline);
-      border-radius: 10px;
+      border-radius: var(--md-sys-shape-corner-extra-small);
     }
     .hex-input:focus {
       outline: 2px solid var(--md-sys-color-primary);
@@ -202,7 +202,7 @@ export class ColorPicker extends LitElement {
       aspect-ratio: 1;
       padding: 0;
       border: 2px solid transparent;
-      border-radius: 8px;
+      border-radius: var(--md-sys-shape-corner-small);
       cursor: pointer;
       background: var(--c);
     }

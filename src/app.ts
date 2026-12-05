@@ -95,7 +95,7 @@ export class AevumApp extends LitElement {
       gap: 12px;
       margin: 4px 0 12px;
       padding: 12px 14px;
-      border-radius: 18px;
+      border-radius: var(--md-sys-shape-corner-medium);
       background: color-mix(in oklch, var(--md-sys-color-primary-container) 78%, transparent);
       border: 1px solid color-mix(in oklch, var(--md-sys-color-primary) 35%, transparent);
     }
@@ -133,7 +133,7 @@ export class AevumApp extends LitElement {
       gap: 12px;
       margin: 4px 0 12px;
       padding: 12px 14px;
-      border-radius: 18px;
+      border-radius: var(--md-sys-shape-corner-medium);
       background: color-mix(in oklch, var(--md-sys-color-tertiary-container) 78%, transparent);
       border: 1px solid color-mix(in oklch, var(--md-sys-color-tertiary) 35%, transparent);
     }
@@ -184,7 +184,7 @@ export class AevumApp extends LitElement {
       right: max(20px, calc(50vw - var(--app-max-width, 720px) / 2 + 20px));
       bottom: var(--app-fab-bottom, 24px);
       z-index: 20;
-      --md-fab-container-shape: 20px;
+      --md-fab-container-shape: var(--md-sys-shape-corner-large);
     }
     .fab .fab-icon {
       display: inline-flex;
