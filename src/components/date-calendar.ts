@@ -115,9 +115,25 @@ export class DateCalendar extends LitElement {
       display: block;
       width: 100%;
       text-autospace: normal;
+      /* 固定主体高度（周标题40px + 6行日格288px），避免随各月星期数或视图切换跳动 */
+      --cal-body-height: 328px;
+    }
+    :host([expanded]) {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      height: 100%;
     }
     .picker {
       background: transparent;
+    }
+    :host([expanded]) .picker {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      height: 100%;
     }
     .header {
       display: flex;
@@ -209,6 +225,7 @@ export class DateCalendar extends LitElement {
     /* ---- 滑动翻页：视口裁切 + 三面板轨道（相邻月预渲染，翻页无白屏） ---- */
     .viewport {
       overflow: hidden;
+      min-height: var(--cal-body-height);
       /* 只允许浏览器处理纵向平移，横向手势才会以 pointermove 送达组件 */
       touch-action: pan-y;
       -webkit-user-select: none;
@@ -229,6 +246,7 @@ export class DateCalendar extends LitElement {
       flex: none;
       box-sizing: border-box;
       width: var(--panel-w, 33.3333%);
+      min-height: var(--cal-body-height);
       padding: 0 12px;
       transition: opacity 0.15s ease;
     }
@@ -345,12 +363,64 @@ export class DateCalendar extends LitElement {
       box-shadow: none;
     }
 
+    /* ---- 展开模式：纵向多月滚动视图 ---- */
+    .expanded-weekdays {
+      flex: none;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--md-sys-color-outline-variant);
+    }
+    .expanded-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 0 12px 24px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--md-sys-color-outline-variant) transparent;
+    }
+    .expanded-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .expanded-scroll::-webkit-scrollbar-thumb {
+      background: var(--md-sys-color-outline-variant);
+      border-radius: 3px;
+    }
+    @media (max-width: 340px) {
+      .expanded-weekdays,
+      .expanded-scroll {
+        padding-left: 4px;
+        padding-right: 4px;
+      }
+    }
+    .month-section {
+      padding-top: 20px;
+    }
+    .month-section:first-child {
+      padding-top: 12px;
+    }
+    .month-section-title {
+      margin: 0 0 8px;
+      padding: 0 12px;
+      font-size: 0.875rem;
+      font-weight: 500;
+      line-height: 20px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
     /* ---- 年份/月份选择视图 ---- */
     .view-panel {
       box-sizing: border-box;
-      height: 288px;
-      min-height: 288px;
+      height: var(--cal-body-height);
+      min-height: var(--cal-body-height);
       padding: 0 20px;
+    }
+    :host([expanded]) .view-panel {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      height: auto;
+      padding-bottom: 16px;
     }
     .year-grid {
       display: grid;
@@ -358,9 +428,14 @@ export class DateCalendar extends LitElement {
       grid-auto-rows: 36px;
       gap: 16px 8px;
       overflow-y: auto;
-      max-height: 288px;
+      max-height: var(--cal-body-height);
       scrollbar-width: thin;
       scrollbar-color: var(--md-sys-color-outline-variant) transparent;
+    }
+    :host([expanded]) .year-grid {
+      flex: 1;
+      min-height: 0;
+      max-height: none;
     }
     .year-grid::-webkit-scrollbar {
       width: 6px;
@@ -477,6 +552,8 @@ export class DateCalendar extends LitElement {
   @property({ type: String }) rangeEnd = '';
   /** 可选最大公历 ISO 日期（yyyy-mm-dd）；超过该日期的格子禁用不可选 */
   @property({ type: String }) maxDate = '';
+  /** 是否以纵向多月滚动模式展开 */
+  @property({ type: Boolean, reflect: true }) expanded = false;
 
   /** 区间模式下等待第二次选择时的悬停/聚焦预览日期 */
   @state() private hoverIso = '';
@@ -497,6 +574,17 @@ export class DateCalendar extends LitElement {
   @state() private ymFocusKey = '';
   /** 上次用于初始化视图的 value，避免视图被已选值反复重置 */
   private lastValue = '';
+
+  // ---- 展开模式（纵向多月滚动） ----
+  @state() private expandedAnchorYearKey = '';
+  @state() private expandedAnchorMonthKey = '';
+  @state() private expandedBefore = 6;
+  @state() private expandedAfter = 12;
+  private wasExpanded = false;
+  private pendingScrollToCurrent = false;
+  private prependPrevScrollHeight = 0;
+  private expandedHasMoreBefore = false;
+  private expandedHasMoreAfter = false;
 
   // ---- 滑动翻页 ----
   /** 跟手位移（px）；翻页动画阶段为进出场位移 */
@@ -550,6 +638,12 @@ export class DateCalendar extends LitElement {
     if (!this.rangeMode || !this.value || this.rangeEnd) {
       this.hoverIso = '';
     }
+    if (this.expanded && !this.wasExpanded) {
+      this.wasExpanded = true;
+      this.resetExpandedWindow();
+    } else if (!this.expanded && this.wasExpanded) {
+      this.wasExpanded = false;
+    }
   }
 
   protected updated(changed: PropertyValues) {
@@ -557,9 +651,10 @@ export class DateCalendar extends LitElement {
     // 例如 1 月 1 日也出现在 12 月面板的尾部），因此焦点查询必须限定在
     // 当前面板内——只有它带唯一的 GRID_ID，不能用 .panel 或 role=grid 筛选。
     if (this.pendingFocus && this.focusKey && this.viewMode === 'days') {
-      const el = this.shadowRoot?.querySelector<HTMLButtonElement>(
-        `#${GRID_ID} [data-iso="${this.focusKey}"]`
-      );
+      const sel = this.expanded
+        ? `.expanded-scroll [data-iso="${this.focusKey}"]`
+        : `#${GRID_ID} [data-iso="${this.focusKey}"]`;
+      const el = this.shadowRoot?.querySelector<HTMLButtonElement>(sel);
       el?.focus();
       this.pendingFocus = false;
     }
@@ -581,6 +676,26 @@ export class DateCalendar extends LitElement {
         el?.focus();
         el?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
       }
+    }
+    // 展开模式向上追加历史月份后，补偿 scrollTop 防止视口跳动
+    if (this.prependPrevScrollHeight > 0 && this.expanded && this.viewMode === 'days') {
+      const scroller = this.shadowRoot?.querySelector<HTMLElement>('.expanded-scroll');
+      if (scroller) {
+        const delta = scroller.scrollHeight - this.prependPrevScrollHeight;
+        if (delta > 0) scroller.scrollTop += delta;
+      }
+      this.prependPrevScrollHeight = 0;
+    }
+    // 进入展开模式或从年/月选择返回后，滚动到当前视图月
+    if (this.pendingScrollToCurrent && this.expanded && this.viewMode === 'days') {
+      const scroller = this.shadowRoot?.querySelector<HTMLElement>('.expanded-scroll');
+      const target = scroller?.querySelector<HTMLElement>(
+        `[data-section-year="${CSS.escape(this.viewYearKey)}"][data-section-month="${CSS.escape(this.viewMonthKey)}"]`
+      );
+      if (scroller && target) {
+        scroller.scrollTop = Math.max(0, target.offsetTop - scroller.offsetTop);
+      }
+      this.pendingScrollToCurrent = false;
     }
     void changed;
   }
@@ -1089,10 +1204,23 @@ export class DateCalendar extends LitElement {
     this.ymFocusPending = true;
   }
 
+  /** 重置展开模式的纵向月份窗口到当前视图月并请求滚动定位 */
+  private resetExpandedWindow() {
+    this.expandedAnchorYearKey = this.viewYearKey;
+    this.expandedAnchorMonthKey = this.viewMonthKey;
+    this.expandedBefore = 6;
+    this.expandedAfter = 12;
+    this.pendingScrollToCurrent = true;
+  }
+
   /** 从年份/月份视图返回日期网格，并把焦点移回日期网格 */
   private returnToDays() {
     this.viewMode = 'days';
-    this.pendingFocus = true;
+    if (this.expanded) {
+      this.resetExpandedWindow();
+    } else {
+      this.pendingFocus = true;
+    }
     this.requestUpdate();
   }
 
@@ -1331,6 +1459,10 @@ export class DateCalendar extends LitElement {
     const valDate = fromISO(this.value);
     const now = new Date();
 
+    if (this.expanded) {
+      return this.renderExpandedDaysView(headers, valDate, now);
+    }
+
     // 轨道面板：[前月?, 当前月, 后月?]；相邻月已预渲染，滑动全程无白屏
     const panels = this.buildPanels();
     this.panelCount = panels.length;
@@ -1379,6 +1511,154 @@ export class DateCalendar extends LitElement {
           <div class="track" style=${trackStyle}>
             ${panels.map((p) => this.renderPanel(p, headers, valDate, now))}
           </div>
+        </div>
+      </div>
+    `;
+  }
+
+  /** 组装展开模式下单个月份的渲染数据（不填充相邻月灰日，与 M3 纵向滚动日历一致） */
+  private buildExpandedMonth(yearKey: string, monthKey: string): PanelData {
+    const calLocale = this.calLocale;
+    const cells = monthCalendarDays(this.calendar, yearKey, monthKey, calLocale);
+    const firstDOW = this.resolvedFirstDOW;
+    const leading = cells.length ? ((cells[0].greg.getDay() - firstDOW + 7) % 7) : 0;
+    const trailing = (7 - ((leading + cells.length) % 7)) % 7;
+
+    const flat: ({ cell: CalDayCell; muted: boolean } | null)[] = [
+      ...Array.from({ length: leading }, () => null),
+      ...cells.map((c) => ({ cell: c, muted: false })),
+      ...Array.from({ length: trailing }, () => null),
+    ];
+    const rows: ({ cell: CalDayCell; muted: boolean } | null)[][] = [];
+    for (let i = 0; i < flat.length; i += 7) rows.push(flat.slice(i, i + 7));
+
+    const isCurrent = yearKey === this.viewYearKey && monthKey === this.viewMonthKey;
+    const focusKey = isCurrent ? this.effectiveFocusKey(cells) : '';
+    const label = formatYearMonthHeader(this.calendar, yearKey, monthKey, calLocale);
+    return { yearKey, monthKey, cells, rows, label, isCurrent, focusKey };
+  }
+
+  /** 构造展开模式下以锚点月为中心的连续月份列表 */
+  private buildExpandedMonths(): PanelData[] {
+    const anchorY = this.expandedAnchorYearKey || this.viewYearKey;
+    const anchorM = this.expandedAnchorMonthKey || this.viewMonthKey;
+
+    const before: YearMonth[] = [];
+    let cursor: YearMonth = { yearKey: anchorY, monthKey: anchorM };
+    for (let i = 0; i < this.expandedBefore; i++) {
+      const prev = this.findAdjacentMonthFrom(cursor.yearKey, cursor.monthKey, -1);
+      if (!prev) break;
+      before.push(prev);
+      cursor = prev;
+    }
+    this.expandedHasMoreBefore = before.length === this.expandedBefore
+      && this.findAdjacentMonthFrom(cursor.yearKey, cursor.monthKey, -1) !== null;
+    before.reverse();
+
+    const after: YearMonth[] = [];
+    cursor = { yearKey: anchorY, monthKey: anchorM };
+    for (let i = 0; i < this.expandedAfter; i++) {
+      const next = this.findAdjacentMonthFrom(cursor.yearKey, cursor.monthKey, 1);
+      if (!next) break;
+      after.push(next);
+      cursor = next;
+    }
+    this.expandedHasMoreAfter = after.length === this.expandedAfter
+      && this.findAdjacentMonthFrom(cursor.yearKey, cursor.monthKey, 1) !== null;
+
+    const all: YearMonth[] = [...before, { yearKey: anchorY, monthKey: anchorM }, ...after];
+    return all.map((ym) => this.buildExpandedMonth(ym.yearKey, ym.monthKey));
+  }
+
+  /** 展开模式滚动监听：同步顶部年月下拉标题，并在接近两端时按需扩展月份窗口 */
+  private onExpandedScroll(e: Event) {
+    const scroller = e.currentTarget as HTMLElement;
+    const sections = scroller.querySelectorAll<HTMLElement>('.month-section');
+    const threshold = scroller.scrollTop + scroller.offsetTop + 48;
+    let activeSec: HTMLElement | null = null;
+    for (const sec of sections) {
+      if (sec.offsetTop <= threshold) {
+        activeSec = sec;
+      } else {
+        break;
+      }
+    }
+    if (!activeSec && sections.length) activeSec = sections[0];
+    if (activeSec) {
+      const yk = activeSec.dataset.sectionYear ?? '';
+      const mk = activeSec.dataset.sectionMonth ?? '';
+      if (yk && mk && (yk !== this.viewYearKey || mk !== this.viewMonthKey)) {
+        this.viewYearKey = yk;
+        this.viewMonthKey = mk;
+      }
+    }
+    // 接近底部时向后追加月份
+    if (this.expandedHasMoreAfter && this.expandedAfter < 120 && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 300) {
+      this.expandedAfter += 6;
+    }
+    // 接近顶部时向前追加月份（在 updated 中补偿 scrollTop）
+    if (this.expandedHasMoreBefore && this.expandedBefore < 120 && scroller.scrollTop < 200 && this.prependPrevScrollHeight === 0) {
+      this.prependPrevScrollHeight = scroller.scrollHeight;
+      this.expandedBefore += 6;
+    }
+  }
+
+  /** 渲染展开模式下的纵向多月滚动视图（保留顶部年月下拉菜单与固定星期表头） */
+  private renderExpandedDaysView(
+    headers: { narrow: string; long: string }[],
+    valDate: Date | null,
+    now: Date
+  ) {
+    const months = this.buildExpandedMonths();
+    const curLabel = formatYearMonthHeader(this.calendar, this.viewYearKey, this.viewMonthKey, this.calLocale);
+    return html`
+      <div class="picker">
+        <div class="header">
+          <div class="title-group">
+            <button class="title-btn" type="button" @click=${() => this.openMonthView()} aria-label=${t('calSelectMonth')} title=${t('calMonthViewHint')}>
+              <span class="title-label">${curLabel}</span>
+              ${icon('arrowDropDown', 18)}
+            </button>
+          </div>
+        </div>
+
+        <div class="weekdays expanded-weekdays" role="row">
+          ${headers.map(
+            (h) => html`<div class="wd" role="columnheader" aria-label=${h.long}>${h.narrow}</div>`
+          )}
+        </div>
+
+        <p class="hint" id=${HINT_ID}>${this.rangeMode ? t('calRangeKeyboardHint') : t('calKeyboardHint')}</p>
+
+        <div
+          class="expanded-scroll"
+          @scroll=${this.onExpandedScroll}
+          @mouseleave=${() => { this.hoverIso = ''; }}
+        >
+          ${months.map(
+            (m) => html`
+              <section
+                class="month-section"
+                data-section-year=${m.yearKey}
+                data-section-month=${m.monthKey}
+                role="grid"
+                aria-label=${m.label}
+                aria-describedby=${m.isCurrent ? HINT_ID : nothing}
+                @keydown=${this.onGridKeydown}
+              >
+                <h3 class="month-section-title">${m.label}</h3>
+                ${m.rows.map(
+                  (row) => html`<div class="grid-row" role="row">
+                    ${row.map((entry) =>
+                      entry
+                        ? this.renderDay(entry.cell, false, valDate, now, m.focusKey, m.label, true)
+                        : html`<span class="empty" role="gridcell" aria-disabled="true"></span>`
+                    )}
+                  </div>`
+                )}
+              </section>
+            `
+          )}
         </div>
       </div>
     `;
