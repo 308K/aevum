@@ -143,7 +143,7 @@ export class SettingsPage extends LitElement {
     .card {
       background: color-mix(in oklch, var(--md-sys-color-surface-container) 82%, transparent);
       border: 1px solid color-mix(in oklch, var(--md-sys-color-outline-variant) 50%, transparent);
-      border-radius: 20px;
+      border-radius: var(--md-sys-shape-corner-medium);
       padding: 6px 20px;
     }
     .item {
@@ -304,21 +304,53 @@ export class SettingsPage extends LitElement {
       flex: 1;
     }
     .theme-row {
-      align-items: center;
+      align-items: flex-start;
       gap: 12px;
       justify-content: flex-start;
+    }
+    .theme-row > .color-dot,
+    .theme-row > md-icon-button {
+      margin-top: 8px;
+    }
+    .theme-row > .active-badge {
+      margin-top: 16px;
     }
     .theme-name {
       flex: 1;
       min-width: 0;
     }
+    .theme-create-item {
+      align-items: flex-start;
+    }
+    .theme-create-item > .label {
+      min-height: 56px;
+    }
     .theme-create {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       gap: 10px;
       flex: 1;
     }
+    .theme-create > .color-dot,
+    .theme-create > md-outlined-button {
+      margin-top: 8px;
+    }
     @media (max-width: 560px) {
+      .theme-create-item,
+      .theme-create,
+      .theme-row {
+        align-items: center;
+      }
+      .theme-create-item > .label {
+        min-height: auto;
+      }
+      .theme-create > .color-dot,
+      .theme-create > md-outlined-button,
+      .theme-row > .color-dot,
+      .theme-row > md-icon-button,
+      .theme-row > .active-badge {
+        margin-top: 0;
+      }
       .theme-create,
       .tag-create {
         flex-wrap: wrap;
@@ -348,7 +380,7 @@ export class SettingsPage extends LitElement {
     }
     .theme-row.active {
       box-shadow: inset 3px 0 0 var(--md-sys-color-primary);
-      border-radius: 12px;
+      border-radius: var(--md-sys-shape-corner-medium);
     }
     .active-badge {
       flex: none;
@@ -358,7 +390,7 @@ export class SettingsPage extends LitElement {
       color: var(--md-sys-color-on-primary-container);
       background: var(--md-sys-color-primary-container);
       padding: 4px 10px;
-      border-radius: 999px;
+      border-radius: var(--md-sys-shape-corner-full);
       white-space: nowrap;
     }
     /* 构建版本号：内联在「检查更新」说明下方 */
@@ -376,7 +408,7 @@ export class SettingsPage extends LitElement {
     .build-version a:focus-visible {
       outline: 2px solid var(--md-sys-color-primary);
       outline-offset: 2px;
-      border-radius: 4px;
+      border-radius: var(--md-sys-shape-corner-extra-small);
     }
   `;
 
@@ -774,7 +806,7 @@ export class SettingsPage extends LitElement {
                   `;
                 }
               )}
-          <div class="item">
+          <div class="item theme-create-item">
             <div class="label">${t('settingsAddTheme')}</div>
             <div class="theme-create">
               <color-picker
