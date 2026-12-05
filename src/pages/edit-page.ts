@@ -96,7 +96,7 @@ export class EditPage extends LitElement {
       justify-content: space-between;
       gap: 12px;
       padding: 14px 16px;
-      border-radius: 14px;
+      border-radius: var(--md-sys-shape-corner-medium);
       border: 1px solid var(--md-sys-color-outline-variant);
       background: color-mix(in oklch, var(--md-sys-color-surface-container) 70%, transparent);
     }
@@ -114,7 +114,7 @@ export class EditPage extends LitElement {
       width: 100%;
       min-width: 0;
       padding: 14px 16px;
-      border-radius: 14px;
+      border-radius: var(--md-sys-shape-corner-extra-small);
       border: 1px solid var(--md-sys-color-outline);
       background: transparent;
       color: var(--md-sys-color-on-surface);
@@ -142,7 +142,7 @@ export class EditPage extends LitElement {
       box-sizing: border-box;
       padding: 16px 52px 12px 16px;
       border: 1px solid var(--md-sys-color-outline);
-      border-radius: 4px;
+      border-radius: var(--md-sys-shape-corner-extra-small);
       background: transparent;
       color: var(--md-sys-color-on-surface);
       font: inherit;
@@ -191,7 +191,7 @@ export class EditPage extends LitElement {
       box-sizing: border-box;
       padding: 0;
       border: 0;
-      border-radius: 28px;
+      border-radius: var(--md-sys-shape-corner-extra-large);
       overflow: auto;
       background: var(--md-sys-color-surface-container-high);
       color: var(--md-sys-color-on-surface);
@@ -332,7 +332,7 @@ export class EditPage extends LitElement {
         height: 100dvh;
         max-height: 100dvh;
         margin: 0;
-        border-radius: 0;
+        border-radius: var(--md-sys-shape-corner-none);
       }
     }
     @media (max-width: 380px) {
@@ -357,7 +357,7 @@ export class EditPage extends LitElement {
       align-items: center;
       gap: 6px;
       padding: 7px 14px;
-      border-radius: 999px;
+      border-radius: var(--md-sys-shape-corner-small);
       font-size: 0.82rem;
       font-weight: 500;
       font-family: inherit;
@@ -392,7 +392,7 @@ export class EditPage extends LitElement {
       width: 44px;
       height: 44px;
       border: none;
-      border-radius: 12px;
+      border-radius: var(--md-sys-shape-corner-medium);
       cursor: pointer;
       color: var(--md-sys-color-on-primary);
       background: var(--md-sys-color-primary);
@@ -420,7 +420,7 @@ export class EditPage extends LitElement {
     .bg-thumb {
       width: 132px;
       height: 76px;
-      border-radius: 14px;
+      border-radius: var(--md-sys-shape-corner-medium);
       border: 1px solid var(--md-sys-color-outline-variant);
       background-size: cover;
       background-position: center;
@@ -458,7 +458,7 @@ export class EditPage extends LitElement {
       gap: 8px;
       padding: 10px 12px;
       border: 1px solid var(--md-sys-color-outline-variant);
-      border-radius: 14px;
+      border-radius: var(--md-sys-shape-corner-medium);
       background: color-mix(in oklch, var(--md-sys-color-surface-container) 70%, transparent);
     }
     .range-item.editing {
@@ -493,7 +493,7 @@ export class EditPage extends LitElement {
     }
     /* 拖拽放置区：包裹缩略图 + 按钮的区域，拖拽时高亮 */
     .bg-drop-zone {
-      border-radius: 18px;
+      border-radius: var(--md-sys-shape-corner-large);
       padding: 10px;
       margin: -10px;
       transition: background 0.15s ease, outline 0.15s ease;
