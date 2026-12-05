@@ -19,6 +19,7 @@ import {
   startOfMonthKeys,
   sameCalendarMonth,
   formatYearMonthHeader,
+  formatCalendarMonthLabel,
   type CalDayCell,
 } from '../utils/calendar.js';
 import { Temporal } from '../utils/temporal.js';
@@ -689,9 +690,10 @@ export class DateCalendar extends LitElement {
     // 进入展开模式或从年/月选择返回后，滚动到当前视图月
     if (this.pendingScrollToCurrent && this.expanded && this.viewMode === 'days') {
       const scroller = this.shadowRoot?.querySelector<HTMLElement>('.expanded-scroll');
-      const target = scroller?.querySelector<HTMLElement>(
-        `[data-section-year="${CSS.escape(this.viewYearKey)}"][data-section-month="${CSS.escape(this.viewMonthKey)}"]`
-      );
+      const target =
+        scroller?.querySelector<HTMLElement>(
+          `[data-section-year="${CSS.escape(this.viewYearKey)}"][data-section-month="${CSS.escape(this.viewMonthKey)}"]`
+        ) ?? scroller?.querySelector<HTMLElement>('[data-section-current="true"]');
       if (scroller && target) {
         scroller.scrollTop = Math.max(0, target.offsetTop - scroller.offsetTop);
       }
@@ -786,7 +788,11 @@ export class DateCalendar extends LitElement {
       const cells = monthCalendarDays(this.calendar, yearKey, curMonths[i].key, this.calLocale);
       if (cells.length) {
         const id = `${cells[0].greg.getFullYear()}-${cells[0].greg.getMonth()}`;
-        if (id !== curGregId) return { yearKey, monthKey: curMonths[i].key };
+        if (id !== curGregId) {
+          return this.calendar === 'japanese'
+            ? startOfMonthKeys(cells[0].greg, 'japanese')
+            : { yearKey, monthKey: curMonths[i].key };
+        }
       }
     }
 
@@ -799,7 +805,11 @@ export class DateCalendar extends LitElement {
         const cells = monthCalendarDays(this.calendar, yk, m.key, this.calLocale);
         if (cells.length) {
           const id = `${cells[0].greg.getFullYear()}-${cells[0].greg.getMonth()}`;
-          if (id !== curGregId) return { yearKey: yk, monthKey: m.key };
+          if (id !== curGregId) {
+            return this.calendar === 'japanese'
+              ? startOfMonthKeys(cells[0].greg, 'japanese')
+              : { yearKey: yk, monthKey: m.key };
+          }
         }
       }
     }
@@ -990,13 +1000,7 @@ export class DateCalendar extends LitElement {
     // 表头跟随焦点日（或选中日）的真实年号（日本和历月中改元时与月首不同）
     const focusKey = isCurrent ? this.effectiveFocusKey(cells) : '';
     const anchor = fromISO(focusKey) ?? fromISO(this.value);
-    const headerYearKey = anchor && this.calendar === 'japanese'
-      ? keysFromGregorian(anchor, this.calendar).yearKey
-      : yearKey;
-    const headerMonthKey = anchor && this.calendar === 'japanese'
-      ? keysFromGregorian(anchor, this.calendar).monthKey
-      : monthKey;
-    const label = formatYearMonthHeader(this.calendar, headerYearKey, headerMonthKey, calLocale);
+    const label = formatCalendarMonthLabel(this.calendar, yearKey, monthKey, cells, anchor, calLocale);
 
     return {
       yearKey,
@@ -1206,8 +1210,14 @@ export class DateCalendar extends LitElement {
 
   /** 重置展开模式的纵向月份窗口到当前视图月并请求滚动定位 */
   private resetExpandedWindow() {
-    this.expandedAnchorYearKey = this.viewYearKey;
-    this.expandedAnchorMonthKey = this.viewMonthKey;
+    if (this.calendar === 'japanese') {
+      const canonical = startOfMonthKeys(this.viewRefDate, 'japanese');
+      this.expandedAnchorYearKey = canonical.yearKey;
+      this.expandedAnchorMonthKey = canonical.monthKey;
+    } else {
+      this.expandedAnchorYearKey = this.viewYearKey;
+      this.expandedAnchorMonthKey = this.viewMonthKey;
+    }
     this.expandedBefore = 6;
     this.expandedAfter = 12;
     this.pendingScrollToCurrent = true;
@@ -1532,9 +1542,14 @@ export class DateCalendar extends LitElement {
     const rows: ({ cell: CalDayCell; muted: boolean } | null)[][] = [];
     for (let i = 0; i < flat.length; i += 7) rows.push(flat.slice(i, i + 7));
 
-    const isCurrent = yearKey === this.viewYearKey && monthKey === this.viewMonthKey;
+    const isCurrent =
+      (yearKey === this.viewYearKey && monthKey === this.viewMonthKey) ||
+      (this.calendar === 'japanese' &&
+        cells.length > 0 &&
+        sameCalendarMonth(cells[0].greg, this.viewRefDate, 'japanese'));
     const focusKey = isCurrent ? this.effectiveFocusKey(cells) : '';
-    const label = formatYearMonthHeader(this.calendar, yearKey, monthKey, calLocale);
+    const anchor = fromISO(focusKey) ?? fromISO(this.value);
+    const label = formatCalendarMonthLabel(this.calendar, yearKey, monthKey, cells, anchor, calLocale);
     return { yearKey, monthKey, cells, rows, label, isCurrent, focusKey };
   }
 
@@ -1610,7 +1625,10 @@ export class DateCalendar extends LitElement {
     now: Date
   ) {
     const months = this.buildExpandedMonths();
-    const curLabel = formatYearMonthHeader(this.calendar, this.viewYearKey, this.viewMonthKey, this.calLocale);
+    const activeMonth = months.find((m) => m.isCurrent);
+    const curLabel =
+      activeMonth?.label ??
+      formatYearMonthHeader(this.calendar, this.viewYearKey, this.viewMonthKey, this.calLocale);
     return html`
       <div class="picker">
         <div class="header">
@@ -1641,6 +1659,7 @@ export class DateCalendar extends LitElement {
                 class="month-section"
                 data-section-year=${m.yearKey}
                 data-section-month=${m.monthKey}
+                data-section-current=${m.isCurrent ? 'true' : nothing}
                 role="grid"
                 aria-label=${m.label}
                 aria-describedby=${m.isCurrent ? HINT_ID : nothing}
@@ -1738,8 +1757,8 @@ export class DateCalendar extends LitElement {
       c.greg.getFullYear() === now.getFullYear() &&
       c.greg.getMonth() === now.getMonth() &&
       c.greg.getDate() === now.getDate();
-    // 灰色（相邻月）日格：用其真实年月表头，避免读屏误读为当前月
-    const ownKeys = muted ? keysFromGregorian(c.greg, this.calendar) : null;
+    // 灰色（相邻月）及日本和历（可能月中改元）日格：用其真实年月表头，避免读屏误读
+    const ownKeys = muted || this.calendar === 'japanese' ? keysFromGregorian(c.greg, this.calendar) : null;
     const cellHeader = ownKeys
       ? formatYearMonthHeader(this.calendar, ownKeys.yearKey, ownKeys.monthKey, this.calLocale)
       : headerLabel;
