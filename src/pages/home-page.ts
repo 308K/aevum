@@ -49,7 +49,7 @@ export class HomePage extends LitElement {
       align-items: center;
       gap: 6px;
       padding: 7px 14px;
-      border-radius: 999px;
+      border-radius: var(--md-sys-shape-corner-small);
       border: 1px solid var(--md-sys-color-outline-variant);
       background: color-mix(in oklch, var(--md-sys-color-surface-container) 70%, transparent);
       color: var(--md-sys-color-on-surface);
@@ -87,7 +87,7 @@ export class HomePage extends LitElement {
     .empty .art {
       width: 96px;
       height: 96px;
-      border-radius: 28px;
+      border-radius: var(--md-sys-shape-corner-extra-large);
       display: flex;
       align-items: center;
       justify-content: center;

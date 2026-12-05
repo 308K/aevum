@@ -36,7 +36,7 @@ export class EventCard extends LitElement {
     }
     .card {
       position: relative;
-      border-radius: 20px;
+      border-radius: var(--md-sys-shape-corner-medium);
       padding: 16px 20px;
       background: color-mix(in oklch, var(--md-sys-color-surface-container) 88%, transparent);
       border: 1px solid color-mix(in oklch, var(--md-sys-color-outline-variant) 55%, transparent);
@@ -137,7 +137,7 @@ export class EventCard extends LitElement {
       align-items: center;
       gap: 4px;
       padding: 3px 10px;
-      border-radius: 8px;
+      border-radius: var(--md-sys-shape-corner-small);
       font-size: 0.72rem;
       font-weight: 500;
       line-height: 1.4;

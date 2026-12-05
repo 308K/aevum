@@ -32,7 +32,7 @@ export class AppSnackbar extends LitElement {
       min-width: 200px;
       max-width: min(480px, calc(100vw - 48px));
       padding: 12px 12px 12px 20px;
-      border-radius: 12px;
+      border-radius: var(--md-sys-shape-corner-extra-small);
       background: var(--md-sys-color-inverse-surface);
       color: var(--md-sys-color-inverse-on-surface);
       box-shadow: 0 3px 8px color-mix(in oklch, var(--md-sys-color-shadow) 30%, transparent);

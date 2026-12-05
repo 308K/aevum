@@ -6,6 +6,14 @@
   --md-ref-typeface-brand: var(--md-ref-typeface-plain);
   --app-max-width: 720px;
   --app-fab-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  /* Material 3 Shape Scale 令牌 */
+  --md-sys-shape-corner-none: 0px;
+  --md-sys-shape-corner-extra-small: 4px;
+  --md-sys-shape-corner-small: 8px;
+  --md-sys-shape-corner-medium: 12px;
+  --md-sys-shape-corner-large: 16px;
+  --md-sys-shape-corner-extra-large: 28px;
+  --md-sys-shape-corner-full: 9999px;
   /* 静态声明亮暗支持：JS 生成主题变量前，浏览器也能正确渲染原生 UI 与画布 */
   color-scheme: light dark;
   /* 标准滚动条：系统色随 color-scheme 自动翻转，thumb 与 track 对比度满足 3:1 */
@@ -87,6 +95,6 @@ md-filter-chip {
   }
   ::-webkit-scrollbar-thumb {
     background: var(--app-scrollbar-thumb);
-    border-radius: 4px;
+    border-radius: var(--md-sys-shape-corner-extra-small);
   }
 }
