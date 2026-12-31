@@ -6,13 +6,14 @@
  */
 import { LitElement, html, css, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import '@material/web/ripple/ripple.js';
 import type { AevumEvent, CalendarId, DateRange, Recurrence } from '../types.js';
 import { formatEventDate, weekdaySuffix } from '../utils/calendar.js';
 import { occurrenceFor } from '../store/events.js';
-import { parseBoundary, computeDiff } from '../utils/time-calc.js';
+import { parseBoundary, computeDiff, type DiffResult } from '../utils/time-calc.js';
 import { statusLabel } from '../utils/format.js';
 import { getSettings, onSettingsChange } from '../store/settings.js';
-import { resolveEventTags, tagDisplay } from '../store/tags.js';
+import { eventTagStyles, renderEventTags } from './event-tags.js';
 import { getLocale, onLocaleChange, t, formatNumber } from '../i18n.js';
 import { icon } from '../icons.js';
 import { onTick } from '../tick.js';
@@ -33,43 +34,21 @@ export class EventCard extends LitElement {
   static styles = css`
     :host {
       display: block;
+      container-type: inline-size;
       text-autospace: normal;
     }
     .card {
       position: relative;
-      border-radius: var(--md-sys-shape-corner-medium);
-      padding: 16px 20px;
-      background: color-mix(in oklch, var(--md-sys-color-surface-container) 88%, transparent);
-      border: 1px solid color-mix(in oklch, var(--md-sys-color-outline-variant) 55%, transparent);
-      box-shadow: 0 1px 2px color-mix(in oklch, var(--md-sys-color-shadow) 10%, transparent);
+      border-radius: var(--md-sys-shape-corner-extra-large);
+      padding: 22px 24px;
+      background: var(--md-sys-color-surface-container-high);
       cursor: pointer;
-      transition:
-        transform 0.18s ease,
-        box-shadow 0.18s ease,
-        background 0.18s ease;
       overflow: hidden;
     }
-    .card:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 4px 14px color-mix(in oklch, var(--md-sys-color-shadow) 16%, transparent);
-      background: color-mix(in oklch, var(--md-sys-color-surface-container-high) 92%, transparent);
-    }
-    .card:active {
-      transform: translateY(0);
-    }
-    /* 焦点在宿主上，描边画在内部卡片上 */
-    :host(:focus-visible) .card {
+    :host(:focus-visible) {
       outline: 2px solid var(--md-sys-color-primary);
       outline-offset: 2px;
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .card {
-        transition: box-shadow 0.18s ease, background 0.18s ease;
-      }
-      .card:hover,
-      .card:active {
-        transform: none;
-      }
+      border-radius: var(--md-sys-shape-corner-extra-large);
     }
     .card .bg,
     .card .scrim {
@@ -85,24 +64,44 @@ export class EventCard extends LitElement {
       /* 压暗/提亮纱罩，亮暗模式下均保证文字可读 */
       background: color-mix(in oklch, var(--md-sys-color-surface-container) 82%, transparent);
     }
-    .card .inner {
+    .inner {
       position: relative;
-    }
-    .top {
       display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px 20px;
+    }
+    .summary {
+      flex: 1 1 11rem;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      overflow-wrap: anywhere;
+      min-width: 0;
+    }
+    .symbol {
+      display: grid;
+      place-items: center;
+      flex: none;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: var(--md-sys-color-primary-container);
+      color: var(--md-sys-color-on-primary-container);
+    }
+    .symbol.past {
+      background: var(--md-sys-color-tertiary-container);
+      color: var(--md-sys-color-on-tertiary-container);
     }
     .name {
       display: flex;
       align-items: center;
       gap: 6px;
       margin: 0 0 4px;
-      font-size: 1.05rem;
+      font-size: 1.125rem;
+      line-height: 1.4;
       font-weight: 600;
       color: var(--md-sys-color-on-surface);
-      word-break: break-word;
     }
     .pin {
       flex: none;
@@ -110,9 +109,10 @@ export class EventCard extends LitElement {
       color: var(--md-sys-color-primary);
     }
     .date {
-      font-size: 0.82rem;
+      font-size: 0.875rem;
+      line-height: 1.45;
+      word-break: keep-all;
       color: var(--md-sys-color-on-surface-variant);
-      margin-bottom: 10px;
       display: flex;
       align-items: center;
       gap: 4px;
@@ -122,39 +122,48 @@ export class EventCard extends LitElement {
       color: var(--md-sys-color-primary);
       flex: none;
     }
-    .bottom {
-      display: flex;
-      align-items: flex-end;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    .tags {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-    .tag {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 3px 10px;
-      border-radius: var(--md-sys-shape-corner-small);
-      font-size: 0.72rem;
-      font-weight: 500;
-      line-height: 1.4;
-      color: var(--tag-fg, var(--md-sys-color-on-surface));
-      background: var(--tag-bg, var(--md-sys-color-secondary-container));
-    }
-    .tag .dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: currentColor;
-      opacity: 0.75;
-    }
+    ${eventTagStyles}
     time-display {
-      flex: none;
-      text-align: right;
+      display: flex;
+      align-items: baseline;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 2px 8px;
+      margin-inline-start: auto;
+      max-width: 100%;
+      text-align: end;
+    }
+    @container (width < 30rem) {
+      .card {
+        padding: 18px 16px;
+      }
+      .inner {
+        gap: 12px;
+      }
+      .summary {
+        flex-basis: 11rem;
+        gap: 10px;
+      }
+      .symbol {
+        width: 40px;
+        height: 40px;
+      }
+      time-display {
+        display: block;
+      }
+      /* 秒数在一位和两位间切换时，固定整组计时在下一行 */
+      time-display.seconds {
+        display: flex;
+        flex-basis: 100%;
+      }
+    }
+    @container (width < 20.5rem) {
+      .summary {
+        flex-basis: 9rem;
+      }
+      .symbol {
+        display: none;
+      }
     }
   `;
 
@@ -212,11 +221,6 @@ export class EventCard extends LitElement {
     );
   };
 
-  private tagStyle(color: string): string {
-    // 标签色 → 柔和容器色 + 深色文字（OKLCH 混合，亮暗皆宜）
-    return `--tag-bg: color-mix(in oklch, ${color} 22%, var(--md-sys-color-surface-container)); --tag-fg: color-mix(in oklch, ${color} 72%, var(--md-sys-color-on-surface));`;
-  }
-
   private formatRanges(ranges: DateRange[], calendar: CalendarId): string {
     const locale = getLocale();
     const first = ranges[0];
@@ -230,8 +234,7 @@ export class EventCard extends LitElement {
    * role=button 的 aria-label 会屏蔽全部子节点内容，
    * 必须拼装完整描述，否则读屏用户无法获知倒数天数（WCAG 4.1.2）。
    */
-  private accessibleName(dateLine: string, ev: AevumEvent, now: number): string {
-    const diff = computeDiff(ev, now, parseBoundary(getSettings().dayBoundary), 'day');
+  private accessibleName(dateLine: string, diff: DiffResult): string {
     const days = formatNumber(diff.segments[0]?.value ?? 0);
     if (diff.status === 'today' && diff.kind !== 'range') {
       return t('ariaCardToday', { name: this.event.name, date: dateLine });
@@ -252,15 +255,18 @@ export class EventCard extends LitElement {
         ]
           .filter(Boolean)
           .join(' ');
-    this.ariaName = this.accessibleName(dateLine, ev, now);
+    const diff = computeDiff(ev, now, parseBoundary(getSettings().dayBoundary), 'day');
+    this.ariaName = this.accessibleName(dateLine, diff);
     return html`
       <div class="card">
         ${isSafeBgImage(ev.bgImage)
           ? html`<div class="bg" style=${bgImageStyle(ev.bgImage)}></div>
               <div class="scrim"></div>`
           : null}
+        <md-ripple></md-ripple>
         <div class="inner">
-          <div class="top">
+          <div class="summary">
+            <span class="symbol ${diff.status}">${icon(diff.status === 'past' ? 'history' : 'event')}</span>
             <div>
               <h3 class="name">
                 ${ev.pinned ? html`<span class="pin">${icon('pin', 16)}</span>` : null}${ev.name}
@@ -269,16 +275,10 @@ export class EventCard extends LitElement {
                 ${recurring ? html`<span class="recur" title=${t(REC_I18N_KEYS[ev.recurrence!])}>${icon('repeat', 14)}</span>` : null}
                 ${dateLine}
               </div>
+              ${renderEventTags(ev)}
             </div>
           </div>
-          <div class="bottom">
-            <div class="tags">
-              ${resolveEventTags(ev).map(
-                (tag) => html`<span class="tag" style=${this.tagStyle(tag.color)}><span class="dot"></span>${tagDisplay(tag)}</span>`
-              )}
-            </div>
-            <time-display .event=${this.event}></time-display>
-          </div>
+          <time-display class=${ev.granularity === 'dhms' ? 'seconds' : ''} .event=${this.event}></time-display>
         </div>
       </div>
     `;

@@ -312,7 +312,7 @@ export async function drawShareImage(
   const now = Date.now();
   const eff = occurrenceFor(ev, now);
   const diff = computeDiff(eff, now, parseBoundary(s.dayBoundary), eff.granularity);
-  const statusY = brandY + 120;
+  const statusY = brandY + 108;
   ctx.font = `500 42px ${FONT}`;
   ctx.fillStyle = diff.status === 'today' ? colors.primary : colors.onSurfaceVariant;
   ctx.fillText(statusLabel(diff), cx, statusY);
@@ -321,7 +321,7 @@ export async function drawShareImage(
   const segments = diff.status === 'today' && diff.kind !== 'range'
     ? [{ value: '0', unit: t('unitDay') }]
     : formatSegments(diff);
-  const segY = statusY + 300;
+  const segY = statusY + 280;
   let valueSize = 210;
   const minSize = 96;
   const gap = 56;
@@ -354,7 +354,7 @@ export async function drawShareImage(
   ctx.textAlign = 'center';
 
   // —— 事件名称 ——
-  const nameY = segY + 150;
+  const nameY = segY + 138;
   let nameSize = 76;
   ctx.font = `600 ${nameSize}px ${FONT}`;
   const maxNameW = cardW - 140;
@@ -398,7 +398,7 @@ export async function drawShareImage(
   // —— 标签胶囊 ——
   const tagDefs = resolveEventTags(ev);
   if (tagDefs.length > 0) {
-    const tagY = dateY + 66;
+    const tagY = dateY + 80;
     ctx.font = `500 32px ${FONT}`;
     const tagPads = 28;
     const tagH = 60;
@@ -407,10 +407,12 @@ export async function drawShareImage(
     const totalW = tagWidths.reduce((a, b) => a + b, 0) + tagGap * (tagDefs.length - 1);
     let tx = cx - totalW / 2;
     tagDefs.forEach((tag, i) => {
-      roundRect(ctx, tx, tagY - tagH + 12, tagWidths[i], tagH, 18);
-      ctx.fillStyle = tag.color + '38'; // ~22% 透明度
+      roundRect(ctx, tx, tagY - tagH + 18, tagWidths[i], tagH, tagH / 2);
+      ctx.fillStyle = colors.surfaceContainer;
       ctx.fill();
-      ctx.fillStyle = tag.color;
+      ctx.fillStyle = withAlpha(tag.color, 0.16);
+      ctx.fill();
+      ctx.fillStyle = colors.onSurface;
       ctx.textAlign = 'left';
       ctx.fillText(tagDisplay(tag), tx + tagPads, tagY);
       tx += tagWidths[i] + tagGap;
@@ -419,7 +421,7 @@ export async function drawShareImage(
   }
 
   // —— 页脚：应用名 · 副标题 + 产品域名 ——
-  const footerY = cardY + cardH - 64;
+  const footerY = cardY + cardH - 108;
   ctx.font = `400 32px ${FONT}`;
   ctx.fillStyle = colors.onSurfaceVariant;
   ctx.fillText(`${t('appName')} · ${t('appSubtitle')}`, cx, footerY);

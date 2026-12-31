@@ -4,6 +4,7 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, state, query } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
+import { choiceStyles } from '../styles/choices.js';
 import { onTick } from '../tick.js';
 import { onSettingsChange } from '../store/settings.js';
 import type { AevumEvent } from '../types.js';
@@ -27,9 +28,12 @@ export class HomePage extends LitElement {
     }
     .filterbar {
       display: flex;
-      gap: 8px;
+      gap: 3px;
       overflow-x: auto;
-      padding: 2px 2px 12px;
+      padding: 4px 4px 16px;
+      margin-inline: -4px;
+      scroll-padding-inline: 4px;
+      white-space: nowrap;
       scrollbar-width: none;
     }
     /* 标准属性已支持时不再叠加 WebKit 伪元素，避免两套规则互相冲突 */
@@ -43,36 +47,10 @@ export class HomePage extends LitElement {
     @supports (content-visibility: auto) {
       .list > event-card:nth-child(n + 5) {
         content-visibility: auto;
-        contain-intrinsic-size: auto none auto 140px;
+        contain-intrinsic-size: auto none auto 104px;
       }
     }
-    .fchip {
-      flex: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 7px 14px;
-      border-radius: var(--md-sys-shape-corner-small);
-      border: 1px solid var(--md-sys-color-outline-variant);
-      background: color-mix(in oklch, var(--md-sys-color-surface-container) 70%, transparent);
-      color: var(--md-sys-color-on-surface);
-      font: inherit;
-      font-size: 0.85rem;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: background 0.15s ease, border-color 0.15s ease;
-    }
-    .fchip::before {
-      content: '';
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--chip-color, var(--md-sys-color-outline));
-    }
-    .fchip.on {
-      background: color-mix(in oklch, var(--chip-color, var(--md-sys-color-primary)) 22%, var(--md-sys-color-surface-container));
-      border-color: color-mix(in oklch, var(--chip-color, var(--md-sys-color-primary)) 60%, transparent);
-    }
+    ${choiceStyles}
     .list {
       display: flex;
       flex-direction: column;
@@ -176,19 +154,22 @@ export class HomePage extends LitElement {
 
     return html`
       ${hasTags
-        ? html`<div class="filterbar">
+        ? html`<div class="filterbar connected">
             <button
-              class="fchip ${filtering ? '' : 'on'}"
-              aria-pressed=${filtering ? 'false' : 'true'}
+              class="fchip choice"
+              aria-pressed=${!filtering}
               @click=${this.clearFilter}
-            >${t('filterAll')}</button>
+            ><md-ripple></md-ripple>${icon(filtering ? 'all' : 'check', 18)}${t('filterAll')}</button>
             ${tags.map(
               (tg) => html`<button
-                class="fchip ${activeFilter === tg.id ? 'on' : ''}"
-                style="--chip-color: ${tg.color}"
-                aria-pressed=${activeFilter === tg.id ? 'true' : 'false'}
+                class="fchip choice"
+                aria-pressed=${activeFilter === tg.id}
                 @click=${() => this.toggleFilter(tg.id)}
-              >${tagDisplay(tg)}</button>`
+              >
+                <md-ripple></md-ripple>
+                ${activeFilter === tg.id ? icon('check', 18) : html`<span class="dot" style="--chip-color: ${tg.color}"></span>`}
+                ${tagDisplay(tg)}
+              </button>`
             )}
           </div>`
         : null}

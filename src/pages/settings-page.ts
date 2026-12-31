@@ -3,6 +3,7 @@
  * 所有改动即时生效并持久化
  */
 import { LitElement, html, css } from 'lit';
+import { sectionStyles } from '../styles/sections.js';
 import { customElement, state, query } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import '@material/web/select/outlined-select.js';
@@ -129,36 +130,8 @@ export class SettingsPage extends LitElement {
       display: block;
       text-autospace: normal;
     }
-    .group {
-      margin-bottom: 8px;
-    }
-    .group-title {
-      margin: 0;
-      font-size: 0.8rem;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      color: var(--md-sys-color-primary);
-      padding: 14px 4px 10px;
-    }
-    .card {
-      background: color-mix(in oklch, var(--md-sys-color-surface-container) 82%, transparent);
-      border: 1px solid color-mix(in oklch, var(--md-sys-color-outline-variant) 50%, transparent);
-      border-radius: var(--md-sys-shape-corner-medium);
-      padding: 6px 20px;
-    }
-    .item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      padding: 14px 0;
-    }
-    .item + .item {
-      border-top: 1px solid color-mix(in oklch, var(--md-sys-color-outline-variant) 45%, transparent);
-    }
+    ${sectionStyles}
     .item .label {
-      font-size: 0.95rem;
-      color: var(--md-sys-color-on-surface);
       display: flex;
       align-items: center;
       gap: 4px;
@@ -170,7 +143,8 @@ export class SettingsPage extends LitElement {
       flex: none;
     }
     .item .hint {
-      font-size: 0.78rem;
+      font-size: 0.8125rem;
+      line-height: 1.5;
       color: var(--md-sys-color-on-surface-variant);
       margin-top: 3px;
       max-width: 420px;
@@ -183,40 +157,19 @@ export class SettingsPage extends LitElement {
     .control md-outlined-text-field {
       width: 100%;
     }
-    .swatches {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-      justify-content: flex-end;
-    }
-    .swatch {
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
-      border: 2px solid transparent;
-      cursor: pointer;
-      padding: 0;
-      background: var(--swatch-color);
-      transition: transform 0.15s ease, border-color 0.15s ease;
-    }
-    .swatch:hover {
-      transform: scale(1.08);
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .swatch {
-        transition: border-color 0.15s ease;
+    @media (max-width: 560px) {
+      .item:has(> .control, > .swatches, > .tag-create, > .theme-create) {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
       }
-      .swatch:hover {
-        transform: none;
+      .control {
+        min-width: 0;
       }
-    }
-    .swatch[selected] {
-      border-color: var(--md-sys-color-on-surface);
-      box-shadow: 0 0 0 3px color-mix(in oklch, var(--swatch-color) 45%, transparent);
-    }
-    .swatch.custom {
-      position: relative;
+      .theme-create,
+      .tag-create {
+        min-width: 0;
+      }
     }
     .btn-icon {
       display: inline-flex;
@@ -264,9 +217,10 @@ export class SettingsPage extends LitElement {
       }
       .item.item-data .data-actions {
         width: 100%;
+        flex-wrap: wrap;
       }
       .item.item-data .data-actions md-outlined-button {
-        flex: 1;
+        flex: 1 1 auto;
       }
       /* 窄屏：检查更新按钮移到文字下方整行，避免与说明文字互相挤压 */
       .item.item-update {
@@ -345,7 +299,6 @@ export class SettingsPage extends LitElement {
       margin-top: 8px;
     }
     @media (max-width: 560px) {
-      .theme-create-item,
       .theme-create,
       .theme-row {
         align-items: center;
@@ -364,11 +317,10 @@ export class SettingsPage extends LitElement {
       .tag-create {
         flex-wrap: wrap;
       }
-      /* 移动端：把名称输入框放到独立整行，避免被色块与按钮挤压得过窄 */
+      /* 名称输入框优先，添加按钮在下一行靠右对齐 */
       .theme-create .theme-name,
       .tag-create .tag-name {
-        order: 3;
-        flex: 1 1 100%;
+        flex: 1 1 60%;
       }
       .theme-create md-outlined-button,
       .tag-create md-outlined-button {
@@ -383,13 +335,11 @@ export class SettingsPage extends LitElement {
       }
     }
     .theme-empty {
-      padding: 4px 0 6px;
       font-size: 0.82rem;
       color: var(--md-sys-color-on-surface-variant);
     }
     .theme-row.active {
-      box-shadow: inset 3px 0 0 var(--md-sys-color-primary);
-      border-radius: var(--md-sys-shape-corner-medium);
+      background: color-mix(in oklch, var(--md-sys-color-primary-container) 36%, var(--md-sys-color-surface-container-high));
     }
     .active-badge {
       flex: none;
@@ -745,7 +695,7 @@ export class SettingsPage extends LitElement {
                 (color) => html`<button
                   class="swatch"
                   style="--swatch-color: ${color}"
-                  ?selected=${s.seedColor.toLowerCase() === color.toLowerCase() && !s.customThemes.some((c) => c.color.toLowerCase() === color.toLowerCase())}
+                  aria-pressed=${s.seedColor.toLowerCase() === color.toLowerCase() && !s.customThemes.some((c) => c.color.toLowerCase() === color.toLowerCase())}
                   aria-label=${SEED_COLOR_NAMES[color.toUpperCase()] ? t(SEED_COLOR_NAMES[color.toUpperCase()]) : color}
                   @click=${() => this.set('seedColor', color)}
                 ></button>`

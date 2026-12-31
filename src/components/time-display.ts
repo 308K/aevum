@@ -50,6 +50,24 @@ export class TimeDisplay extends LitElement {
       color: var(--md-sys-color-on-surface-variant);
       margin-left: 1px;
     }
+    :host(:not([large])) .segments {
+      justify-content: flex-end;
+    }
+    .seg {
+      white-space: nowrap;
+    }
+    :host([large]) .segments {
+      justify-content: center;
+      max-width: 100%;
+    }
+    :host(:not([large])) .seg:only-child .value {
+      font-size: clamp(2rem, 6cqi, 2.5rem);
+      font-weight: 500;
+    }
+    :host(:not([large])) .seg:only-child .unit {
+      font-size: 0.9375rem;
+      margin-inline-start: 3px;
+    }
     :host([large]) .seg .value {
       font-size: clamp(2.4rem, 9vw, 3.6rem);
     }

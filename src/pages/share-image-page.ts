@@ -3,6 +3,8 @@
  * 实时预览并导出 PNG。对设置了卡片背景图的事件，背景图保持原色、不压暗。
  */
 import { LitElement, html, css } from 'lit';
+import { choiceStyles } from '../styles/choices.js';
+import { sectionStyles } from '../styles/sections.js';
 import { customElement, state, query } from 'lit/decorators.js';
 import '@material/web/select/outlined-select.js';
 import '@material/web/select/select-option.js';
@@ -29,35 +31,9 @@ export class ShareImagePage extends LitElement {
       display: block;
       text-autospace: normal;
     }
-    .group {
-      margin-bottom: 8px;
-    }
-    .group-title {
-      font-size: 0.8rem;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      color: var(--md-sys-color-primary);
-      padding: 14px 4px 10px;
-    }
-    .card {
-      background: color-mix(in oklch, var(--md-sys-color-surface-container) 82%, transparent);
-      border: 1px solid color-mix(in oklch, var(--md-sys-color-outline-variant) 50%, transparent);
-      border-radius: var(--md-sys-shape-corner-medium);
-      padding: 6px 20px;
-    }
-    .item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      padding: 14px 0;
-    }
-    .item + .item {
-      border-top: 1px solid color-mix(in oklch, var(--md-sys-color-outline-variant) 45%, transparent);
-    }
+    ${sectionStyles}
+    ${choiceStyles}
     .item .label {
-      font-size: 0.95rem;
-      color: var(--md-sys-color-on-surface);
       flex: none;
     }
     .control {
@@ -115,78 +91,23 @@ export class ShareImagePage extends LitElement {
       width: 40px;
       height: 40px;
     }
-    .swatches {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-      justify-content: flex-end;
-    }
-    .swatch {
-      width: 30px;
-      height: 30px;
-      border-radius: 50%;
-      border: 2px solid transparent;
-      cursor: pointer;
-      padding: 0;
-      background: var(--swatch-color);
-      transition: transform 0.15s ease;
-    }
-    .swatch:hover {
-      transform: scale(1.08);
-    }
-    .swatch[selected] {
-      border-color: var(--md-sys-color-on-surface);
-      box-shadow: 0 0 0 3px color-mix(in oklch, var(--swatch-color) 45%, transparent);
-    }
-    /* 亮/暗分段切换（M3 风格） */
     .seg {
       display: inline-flex;
-      padding: 4px;
-      gap: 4px;
-      background: var(--md-sys-color-surface-container);
-      border-radius: var(--md-sys-shape-corner-full);
+      gap: 3px;
+      --choice-background: var(--md-sys-color-surface-container-low);
     }
-    .seg-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 8px 16px;
-      border: none;
-      border-radius: var(--md-sys-shape-corner-full);
-      background: transparent;
-      color: var(--md-sys-color-on-surface-variant);
-      font: inherit;
-      font-size: 0.9rem;
-      cursor: pointer;
-      transition: background 0.15s ease, color 0.15s ease;
-    }
-    .seg-btn.on {
-      background: var(--md-sys-color-primary-container);
-      color: var(--md-sys-color-on-primary-container);
-    }
-    .seg-btn:focus-visible {
-      outline: 2px solid var(--md-sys-color-primary);
-      outline-offset: 2px;
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .seg-btn,
-      .swatch {
-        transition: none;
-      }
-    }
-    @media (max-width: 480px) {
+    @media (max-width: 560px) {
       .item {
         flex-direction: column;
         align-items: stretch;
         gap: 10px;
       }
-      .item .label {
-        flex: none;
-      }
       .control,
       .color-row {
         justify-content: flex-start;
+      }
+      .color-row {
+        gap: 14px;
       }
       .control md-outlined-select {
         max-width: none;
@@ -198,26 +119,19 @@ export class ShareImagePage extends LitElement {
       flex-direction: column;
       align-items: center;
       gap: 14px;
-      padding: 4px 0 8px;
     }
     .preview {
       width: 100%;
       display: flex;
       justify-content: center;
-      padding: 16px;
-      border-radius: var(--md-sys-shape-corner-extra-large);
-      background: var(--md-sys-color-surface-container);
-      transition: background 0.2s ease;
-    }
-    .preview.dark {
-      background: color-mix(in oklch, var(--md-sys-color-surface-container-lowest, #000) 70%, #000);
+      box-sizing: border-box;
     }
     .preview-canvas {
       width: 100%;
       max-width: 360px;
       height: auto;
       border-radius: var(--md-sys-shape-corner-medium);
-      box-shadow: 0 12px 40px color-mix(in oklch, var(--md-sys-color-shadow) 35%, transparent);
+      box-shadow: 0 2px 8px color-mix(in oklch, var(--md-sys-color-shadow) 16%, transparent);
       display: block;
     }
     .hint {
@@ -228,13 +142,13 @@ export class ShareImagePage extends LitElement {
     }
     .save-bar {
       position: sticky;
-      bottom: 12px;
-      display: flex;
-      justify-content: center;
-      padding: 10px 0 16px;
+      bottom: 0;
+      z-index: 1;
+      padding: 12px 0 max(12px, env(safe-area-inset-bottom));
+      background: var(--md-sys-color-surface);
     }
-    .save-bar md-filled-button {
-      min-width: 220px;
+    .item {
+      scroll-margin-bottom: 88px;
     }
     .save-bar[disabled] {
       opacity: 0.5;
@@ -245,6 +159,11 @@ export class ShareImagePage extends LitElement {
       gap: 10px;
       flex-wrap: wrap;
       justify-content: center;
+    }
+    @media (max-width: 480px) {
+      .bar-actions > * {
+        flex: 1 1 auto;
+      }
     }
   `;
 
@@ -473,7 +392,7 @@ export class ShareImagePage extends LitElement {
                           (c) => html`<button
                             class="swatch"
                             style="--swatch-color: ${c}"
-                            ?selected=${this.seedColor.toLowerCase() === c.toLowerCase()}
+                            aria-pressed=${this.seedColor.toLowerCase() === c.toLowerCase()}
                             data-c=${c}
                             aria-label=${c}
                             ?disabled=${colorDisabled}
@@ -520,22 +439,22 @@ export class ShareImagePage extends LitElement {
                 <div class="item">
                   <div class="label">${t('shareImageBackgroundMode')}</div>
                   <div class="control">
-                    <div class="seg" role="group" aria-label=${t('shareImageBackgroundMode')}>
+                    <div class="seg connected" role="group" aria-label=${t('shareImageBackgroundMode')}>
                       <button
                         type="button"
-                        class="seg-btn ${!this.dark ? 'on' : ''}"
+                        class="choice"
                         aria-pressed=${!this.dark}
                         @click=${() => (this.dark = false)}
                       >
-                        ${icon('lightMode', 18)}${t('shareImageBgLight')}
+                        <md-ripple></md-ripple>${icon('lightMode', 18)}${t('shareImageBgLight')}
                       </button>
                       <button
                         type="button"
-                        class="seg-btn ${this.dark ? 'on' : ''}"
+                        class="choice"
                         aria-pressed=${this.dark}
                         @click=${() => (this.dark = true)}
                       >
-                        ${icon('darkMode', 18)}${t('shareImageBgDark')}
+                        <md-ripple></md-ripple>${icon('darkMode', 18)}${t('shareImageBgDark')}
                       </button>
                     </div>
                   </div>
@@ -628,7 +547,7 @@ export class ShareImagePage extends LitElement {
               <div class="card">
                 ${ev
                   ? html`<div class="preview-wrap">
-                      <div class="preview ${this.dark ? 'dark' : 'light'}">
+                      <div class="preview">
                         <canvas
                           id="preview"
                           class="preview-canvas"

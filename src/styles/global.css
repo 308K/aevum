@@ -14,6 +14,8 @@
   --md-sys-shape-corner-large: 16px;
   --md-sys-shape-corner-extra-large: 28px;
   --md-sys-shape-corner-full: 9999px;
+  --md-outlined-select-text-field-container-shape: var(--md-sys-shape-corner-medium);
+  --md-outlined-text-field-container-shape: var(--md-sys-shape-corner-medium);
   /* 静态声明亮暗支持：JS 生成主题变量前，浏览器也能正确渲染原生 UI 与画布 */
   color-scheme: light dark;
   /* 标准滚动条：系统色随 color-scheme 自动翻转，thumb 与 track 对比度满足 3:1 */

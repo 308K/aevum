@@ -5,6 +5,8 @@
  * - 仅日期 or 精确时间、展示粒度、彩色标签、置顶
  */
 import { LitElement, html, css } from 'lit';
+import { choiceStyles } from '../styles/choices.js';
+import '@material/web/button/outlined-button.js';
 import { keyed } from 'lit/directives/keyed.js';
 import { customElement, query, state } from 'lit/decorators.js';
 import '@material/web/button/filled-button.js';
@@ -96,17 +98,20 @@ export class EditPage extends LitElement {
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 14px 16px;
-      border-radius: var(--md-sys-shape-corner-medium);
-      border: 1px solid var(--md-sys-color-outline-variant);
-      background: color-mix(in oklch, var(--md-sys-color-surface-container) 70%, transparent);
+      padding: 16px 18px;
+      border-radius: var(--md-sys-shape-corner-extra-large);
+      background: var(--md-sys-color-surface-container-high);
+    }
+    .switch-row md-switch {
+      flex: none;
     }
     .switch-row .label {
       font-size: 0.95rem;
       color: var(--md-sys-color-on-surface);
     }
     .switch-row .hint {
-      font-size: 0.76rem;
+      font-size: 0.8125rem;
+      line-height: 1.5;
       color: var(--md-sys-color-on-surface-variant);
       margin-top: 2px;
     }
@@ -115,7 +120,7 @@ export class EditPage extends LitElement {
       width: 100%;
       min-width: 0;
       padding: 14px 16px;
-      border-radius: var(--md-sys-shape-corner-extra-small);
+      border-radius: var(--md-sys-shape-corner-medium);
       border: 1px solid var(--md-sys-color-outline);
       background: transparent;
       color: var(--md-sys-color-on-surface);
@@ -126,12 +131,12 @@ export class EditPage extends LitElement {
     }
     .time-input:focus {
       border-color: var(--md-sys-color-primary);
-      border-width: 2px;
+      box-shadow: inset 0 0 0 1px var(--md-sys-color-primary);
     }
     .section-label {
-      font-size: 0.82rem;
+      font-size: 0.9rem;
       font-weight: 600;
-      color: var(--md-sys-color-on-surface-variant);
+      color: var(--md-sys-color-primary);
       margin-bottom: -10px;
     }
     .date-field {
@@ -143,7 +148,7 @@ export class EditPage extends LitElement {
       box-sizing: border-box;
       padding: 16px 52px 12px 16px;
       border: 1px solid var(--md-sys-color-outline);
-      border-radius: var(--md-sys-shape-corner-extra-small);
+      border-radius: var(--md-sys-shape-corner-medium);
       background: transparent;
       color: var(--md-sys-color-on-surface);
       font: inherit;
@@ -353,54 +358,31 @@ export class EditPage extends LitElement {
       flex-wrap: wrap;
       gap: 8px;
     }
+    ${choiceStyles}
     .tag-toggle {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 7px 14px;
-      border-radius: var(--md-sys-shape-corner-small);
-      font-size: 0.82rem;
-      font-weight: 500;
-      font-family: inherit;
-      color: var(--md-sys-color-on-surface-variant);
-      background: color-mix(in oklch, var(--tag-color) 10%, var(--md-sys-color-surface-container));
-      border: 1.5px solid var(--md-sys-color-outline-variant);
-      cursor: pointer;
-      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, filter 0.15s ease;
-    }
-    .tag-toggle:hover {
-      filter: brightness(1.04);
-    }
-    .tag-toggle.on {
-      color: var(--tag-fg);
-      background: color-mix(in oklch, var(--tag-color) 30%, var(--md-sys-color-surface-container));
-      border: 2px solid var(--tag-color);
-      font-weight: 700;
-    }
-    .tag-toggle .check {
-      display: inline-flex;
+      padding: 0 12px;
+      max-width: 100%;
     }
     .custom-tag-row {
       display: grid;
-      grid-template-columns: 1fr auto;
+      grid-template-columns: minmax(0, 1fr) auto;
       gap: 10px;
       align-items: center;
     }
     .add-tag-btn {
+      position: relative;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       width: 44px;
       height: 44px;
       border: none;
-      border-radius: var(--md-sys-shape-corner-medium);
+      border-radius: var(--md-sys-shape-corner-large);
       cursor: pointer;
       color: var(--md-sys-color-on-primary);
       background: var(--md-sys-color-primary);
-      transition: filter 0.15s ease;
-    }
-    .add-tag-btn:hover {
-      filter: brightness(1.1);
+      --md-ripple-hover-color: currentColor;
+      --md-ripple-pressed-color: currentColor;
     }
     .actions {
       display: flex;
@@ -419,10 +401,9 @@ export class EditPage extends LitElement {
       gap: 14px;
     }
     .bg-thumb {
-      width: 132px;
+      width: min(34%, 132px);
       height: 76px;
-      border-radius: var(--md-sys-shape-corner-medium);
-      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: var(--md-sys-shape-corner-large);
       background-size: cover;
       background-position: center;
       flex: none;
@@ -432,7 +413,7 @@ export class EditPage extends LitElement {
       align-items: center;
       justify-content: center;
       color: var(--md-sys-color-on-surface-variant);
-      background: color-mix(in oklch, var(--md-sys-color-surface-container) 70%, transparent);
+      background: var(--md-sys-color-surface-container-high);
     }
     .bg-actions {
       display: flex;
@@ -458,12 +439,11 @@ export class EditPage extends LitElement {
       align-items: center;
       gap: 8px;
       padding: 10px 12px;
-      border: 1px solid var(--md-sys-color-outline-variant);
-      border-radius: var(--md-sys-shape-corner-medium);
-      background: color-mix(in oklch, var(--md-sys-color-surface-container) 70%, transparent);
+      border-radius: var(--md-sys-shape-corner-large);
+      background: var(--md-sys-color-surface-container-high);
     }
     .range-item.editing {
-      border-color: var(--md-sys-color-primary);
+      outline: 2px solid var(--md-sys-color-primary);
     }
     .range-dates {
       flex: 1;
@@ -772,10 +752,6 @@ export class EditPage extends LitElement {
   }
 
   /* ---------- 标签（引用全局标签库） ---------- */
-
-  private tagStyle(color: string): string {
-    return `--tag-color: ${color}; --tag-bg: color-mix(in oklch, ${color} 22%, var(--md-sys-color-surface-container)); --tag-fg: color-mix(in oklch, ${color} 74%, var(--md-sys-color-on-surface));`;
-  }
 
   private toggleTag(id: string) {
     this.tags = this.tags.includes(id) ? this.tags.filter((t) => t !== id) : [...this.tags, id];
@@ -1180,11 +1156,14 @@ export class EditPage extends LitElement {
               const on = this.tags.includes(tg.id);
               return html`<button
                 type="button"
-                class="tag-toggle ${on ? 'on' : ''}"
-                style=${this.tagStyle(tg.color)}
-                aria-pressed=${on ? 'true' : 'false'}
+                class="tag-toggle choice"
+                aria-pressed=${on}
                 @click=${() => this.toggleTag(tg.id)}
-              >${on ? html`<span class="check">${icon('check', 16)}</span>` : null}${tagDisplay(tg)}</button>`;
+              >
+                <md-ripple></md-ripple>
+                ${on ? icon('check', 18) : html`<span class="dot" style="--chip-color: ${tg.color}"></span>`}
+                ${tagDisplay(tg)}
+              </button>`;
             }
           )}
         </div>
@@ -1206,7 +1185,7 @@ export class EditPage extends LitElement {
             }}
           ></md-outlined-text-field>
           <button type="button" class="add-tag-btn" @click=${this.createTag} aria-label=${t('actionAddTag')}>
-            ${icon('add', 22)}
+            <md-ripple></md-ripple>${icon('add', 22)}
           </button>
         </div>
 

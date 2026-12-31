@@ -16,7 +16,7 @@ import { formatEventDateTime, weekdaySuffix } from '../utils/calendar.js';
 import { computeDiff, parseBoundary } from '../utils/time-calc.js';
 import { onTick } from '../tick.js';
 import { getSettings } from '../store/settings.js';
-import { resolveEventTags, tagDisplay } from '../store/tags.js';
+import { eventTagStyles, renderEventTags } from './event-tags.js';
 import { getLocale, t, formatGregorian, formatNumber } from '../i18n.js';
 import { icon } from '../icons.js';
 import { toast, toastError } from './app-snackbar.js';
@@ -75,12 +75,11 @@ export class EventDetail extends LitElement {
     .hero {
       position: relative;
       text-align: center;
-      padding: 8px 0 16px;
-      border-radius: var(--md-sys-shape-corner-medium);
+      padding: 20px 12px;
+      border-radius: var(--md-sys-shape-corner-extra-large);
+      background: var(--md-sys-color-surface-container-low);
+      overflow-wrap: anywhere;
       overflow: hidden;
-    }
-    .hero.has-bg {
-      padding: 24px 16px 20px;
     }
     .hero-bg,
     .hero-scrim {
@@ -98,20 +97,6 @@ export class EventDetail extends LitElement {
     .hero-inner {
       position: relative;
     }
-    .hero .name {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      margin: 0 0 4px;
-      font-size: 1.25rem;
-      font-weight: 600;
-      color: var(--md-sys-color-on-surface);
-    }
-    .hero .pin {
-      display: inline-flex;
-      color: var(--md-sys-color-primary);
-    }
     .hero .date {
       color: var(--md-sys-color-on-surface-variant);
       font-size: 0.9rem;
@@ -122,29 +107,18 @@ export class EventDetail extends LitElement {
       flex-direction: column;
       align-items: center;
     }
+    ${eventTagStyles}
     .tags {
-      display: flex;
       justify-content: center;
-      flex-wrap: wrap;
-      gap: 6px;
       margin-top: 14px;
     }
-    .tag {
-      padding: 3px 10px;
-      border-radius: var(--md-sys-shape-corner-small);
-      font-size: 0.75rem;
-      font-weight: 500;
-      color: var(--tag-fg);
-      background: var(--tag-bg);
-    }
     .meta {
-      margin-top: 16px;
-      border-top: 1px solid var(--md-sys-color-outline-variant);
-      padding-top: 12px;
+      margin: 20px 4px 0;
       display: grid;
-      grid-template-columns: auto 1fr;
-      gap: 6px 16px;
-      font-size: 0.82rem;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 10px 16px;
+      font-size: 0.875rem;
+      overflow-wrap: anywhere;
     }
     .meta dt {
       color: var(--md-sys-color-on-surface-variant);
@@ -197,16 +171,15 @@ export class EventDetail extends LitElement {
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      margin-bottom: 4px;
+      margin-bottom: 12px;
     }
     .dialog-title {
       margin: 0;
       font-size: 1.35rem;
-      font-weight: 500;
+      line-height: 1.35;
+      font-weight: 600;
       color: var(--md-sys-color-on-surface);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
       min-width: 0;
       /* 程序化聚焦（autofocus）不显示焦点环 */
       outline: none;
@@ -215,11 +188,28 @@ export class EventDetail extends LitElement {
       flex: none;
       color: var(--md-sys-color-on-surface-variant);
     }
-    /* 窄屏：操作按钮换行并占满整行，避免挤在一排 */
+    .danger-text-btn {
+      margin-inline-end: auto;
+    }
     @media (max-width: 480px) {
-      .actions > * {
-        flex: 1 1 40%;
-        min-width: 0;
+      .actions {
+        padding-inline: 16px;
+      }
+      .actions > md-outlined-button,
+      .actions > md-filled-button {
+        padding-inline: 14px;
+      }
+      .danger-text-btn {
+        padding-inline: 10px;
+        min-width: 40px;
+      }
+      .danger-text-btn .delete-label {
+        display: none;
+      }
+    }
+    @media (max-width: 359px) {
+      .actions > :not(.danger-text-btn) .btn-icon {
+        display: none;
       }
     }
   `;
@@ -423,7 +413,7 @@ export class EventDetail extends LitElement {
           </div>
           ${ev && eff
             ? html`
-                <div class="hero ${isSafeBgImage(ev.bgImage) ? 'has-bg' : ''}">
+                <div class="hero">
                   ${isSafeBgImage(ev.bgImage)
                     ? html`<div class="hero-bg" style=${bgImageStyle(ev.bgImage)}></div>
                         <div class="hero-scrim"></div>`
@@ -433,17 +423,7 @@ export class EventDetail extends LitElement {
                       ${dateLine}
                     </div>
                     <time-display large .event=${ev}></time-display>
-                    ${resolveEventTags(ev).length
-                      ? html`<div class="tags">
-                          ${resolveEventTags(ev).map(
-                            (tag) => html`<span
-                              class="tag"
-                              style="--tag-bg: color-mix(in oklch, ${tag.color} 22%, var(--md-sys-color-surface-container)); --tag-fg: color-mix(in oklch, ${tag.color} 72%, var(--md-sys-color-on-surface));"
-                              >${tagDisplay(tag)}</span
-                            >`
-                          )}
-                        </div>`
-                      : null}
+                    ${renderEventTags(ev)}
                   </div>
                 </div>
                 <dl class="meta">
@@ -473,15 +453,15 @@ export class EventDetail extends LitElement {
             : null}
         </div>
         <div slot="actions" class="actions">
-          <md-text-button class="danger-text-btn" @click=${this.onDeleteRequest}>
-            <span class="btn-icon" slot="icon">${icon('delete', 18)}</span>${t('actionDelete')}
+          <md-text-button class="danger-text-btn" @click=${this.onDeleteRequest} aria-label=${t('actionDelete')} title=${t('actionDelete')}>
+            <span class="btn-icon" slot="icon">${icon('delete', 18)}</span><span class="delete-label">${t('actionDelete')}</span>
           </md-text-button>
           <md-outlined-button @click=${this.onShareImage}>
             <span class="btn-icon" slot="icon">${icon('share', 18)}</span>${t('actionShareImage')}
           </md-outlined-button>
-          <md-outlined-button @click=${this.onEdit}>
+          <md-filled-button @click=${this.onEdit}>
             <span class="btn-icon" slot="icon">${icon('edit', 18)}</span>${t('actionEdit')}
-          </md-outlined-button>
+          </md-filled-button>
         </div>
       </md-dialog>
 
