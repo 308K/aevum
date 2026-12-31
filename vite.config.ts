@@ -73,6 +73,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // 首次安装完成后立即控制已打开的页面。更新仍等待用户确认后才激活。
+        clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         navigateFallback: 'index.html',
       },
