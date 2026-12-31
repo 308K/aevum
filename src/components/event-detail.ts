@@ -11,11 +11,10 @@ import '@material/web/button/filled-button.js';
 import '@material/web/button/outlined-button.js';
 import '@material/web/iconbutton/icon-button.js';
 import type { AevumEvent, CalendarId, DateRange, Recurrence } from '../types.js';
-import { getEvent, deleteEvent } from '../store/events.js';
+import { getEvent, deleteEvent, occurrenceFor } from '../store/events.js';
 import { formatEventDateTime, weekdaySuffix } from '../utils/calendar.js';
-import { effectiveEvent } from '../utils/time-calc.js';
-import { computeDiff } from '../utils/time-calc.js';
-import { parseBoundary } from '../utils/time-calc.js';
+import { computeDiff, parseBoundary } from '../utils/time-calc.js';
+import { onTick } from '../tick.js';
 import { getSettings } from '../store/settings.js';
 import { resolveEventTags, tagDisplay } from '../store/tags.js';
 import { getLocale, t, formatGregorian, formatNumber } from '../i18n.js';
@@ -263,8 +262,12 @@ export class EventDetail extends LitElement {
     getNavigation()?.removeEventListener('navigate', this.onNavBack);
   }
 
+  private unsubClock?: () => void;
+
   open(id: string) {
     this.eventId = id;
+    this.unsubClock?.();
+    this.unsubClock = onTick(() => this.requestUpdate(), this.ev?.time ? 'minute' : 'day');
     this.pendingConfirm = false;
     this.confirmedDelete = false;
     this.closingByHistoryBack = false;
@@ -280,6 +283,7 @@ export class EventDetail extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this.unsubClock?.();
     // 弹窗打开时路由可能直接卸载本组件；显式关闭并清理全局标记，避免 Esc 状态泄漏
     this.unbindNavBack();
     this.modalEntryKey = null;
@@ -303,6 +307,8 @@ export class EventDetail extends LitElement {
   }
 
   private finishOverlay() {
+    this.unsubClock?.();
+    this.eventId = null;
     this.unbindNavBack();
     const key = this.modalEntryKey;
     this.modalEntryKey = null;
@@ -387,13 +393,11 @@ export class EventDetail extends LitElement {
     const ev = this.ev;
     const locale = getLocale();
     const s = getSettings();
-    const eff = ev ? effectiveEvent(ev, Date.now(), parseBoundary(s.dayBoundary), {
-      dayOverflow: s.dayOverflow,
-      leapMonthStrategy: s.leapMonthStrategy,
-    }) : undefined;
+    const now = Date.now();
+    const eff = ev ? occurrenceFor(ev, now) : undefined;
     const recurring = ev?.recurrence && ev.recurrence !== 'none';
     const rangeDiff = ev?.ranges?.length
-      ? computeDiff(ev, Date.now(), parseBoundary(s.dayBoundary), 'day')
+      ? computeDiff(ev, now, parseBoundary(s.dayBoundary), 'day')
       : undefined;
     const rangeElapsedDays = rangeDiff?.kind === 'range' ? (rangeDiff.segments[0]?.value ?? 0) : 0;
     const dateLine = ev && eff
@@ -428,7 +432,7 @@ export class EventDetail extends LitElement {
                     <div class="date">
                       ${dateLine}
                     </div>
-                    <time-display large .event=${eff}></time-display>
+                    <time-display large .event=${ev}></time-display>
                     ${resolveEventTags(ev).length
                       ? html`<div class="tags">
                           ${resolveEventTags(ev).map(

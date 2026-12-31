@@ -1,5 +1,5 @@
 /**
- * 时间计算引擎 —— 基于 TC39 Temporal API（原生或 @js-temporal/polyfill）
+ * 时间计算引擎 —— 基于 TC39 Temporal API（原生或 temporal-polyfill）
  * - 自定义日界限（Custom Day Boundary）：
  *   · 界限 ≤ 12:00（如 02:00）：到达界限后才进入 T 日，之前仍算 T-1 日（晚睡人群）
  *   · 界限 > 12:00（如 18:00）：到达界限后提前进入 T+1 日（特定习俗/业务前置场景）
@@ -10,7 +10,7 @@
  * - 日期算术（加减天/月/年）改用 Temporal.PlainDate.add/subtract（DST 安全）
  * - 日期差值分解改用 Temporal.PlainDate.until（日历感知的年/月/日分解）
  * - 时间戳与公历日期的互转改用 Temporal.PlainDateTime / Temporal.Instant
- * - 逻辑日序号仍基于时间戳运算（因自定义日界限需要时间戳级精度）
+ * - 逻辑日序号按公历日期计算，不受时区偏移和夏令时影响
  */
 import { Temporal, getTemporalForCalendar } from './temporal.js';
 import { temporalCalId } from './calendar.js';
@@ -155,41 +155,25 @@ export function sanitizeDateRanges(raw: unknown): DateRange[] | undefined {
   return normalized.length ? normalized : undefined;
 }
 
-/** 本地日期 → ISO(yyyy-mm-dd) */
-function isoOf(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+/** 本地钟表时间按Temporal的compatible规则处理夏令时缺口和重复时段。 */
+function atMinute(date: Temporal.PlainDate, minute: number, timeZone: string): number {
+  return date.toZonedDateTime({
+    timeZone,
+    plainTime: { hour: Math.floor(minute / 60), minute: minute % 60 },
+  }).epochMilliseconds;
 }
 
-/** 公历 Date → Temporal.PlainDate（本地零点） */
-function toPlainDate(d: Date): Temporal.PlainDate {
-  return Temporal.PlainDate.from({
-    year: d.getFullYear(),
-    month: d.getMonth() + 1,
-    day: d.getDate(),
-  });
+export function logicalDate(ts: number, boundaryMin: number): Temporal.PlainDate {
+  const timeZone = Temporal.Now.timeZoneId();
+  const date = Temporal.Instant.fromEpochMilliseconds(ts).toZonedDateTimeISO(timeZone).toPlainDate();
+  if (!boundaryMin) return date;
+  const before = ts < atMinute(date, boundaryMin, timeZone);
+  if (boundaryMin <= 720) return before ? date.subtract({ days: 1 }) : date;
+  return before ? date : date.add({ days: 1 });
 }
 
-/** Temporal.PlainDate → 公历 Date（本地零点） */
-function fromDate(pd: Temporal.PlainDate): Date {
-  return new Date(pd.year, pd.month - 1, pd.day);
-}
-
-/** 事件历法下的 Temporal.PlainDate → 公历 ISO（yyyy-mm-dd） */
-function isoFromCalDate(pd: Temporal.PlainDate): string {
-  const g = pd.withCalendar('gregory');
-  return isoOf(new Date(g.year, g.month - 1, g.day));
-}
-
-/**
- * 候选日期的「比较基准」：
- * - 精确时间事件 → 目标时间戳（与 nowTs 比较）
- * - 仅日期事件 → 目标逻辑日序号（与 now 的逻辑日序号比较，兼容日界限）
- */
-function candidateMoment(iso: string, time: string | undefined, boundaryMin: number): number {
-  const ts = targetTimestamp({ date: iso, time } as AevumEvent, boundaryMin);
-  if (time) return ts;
-  return logicalDaySerial(ts, boundaryMin);
+function daySerial(date: Temporal.PlainDate): number {
+  return Temporal.PlainDate.from('1970-01-01').until(date).days;
 }
 
 /**
@@ -215,43 +199,38 @@ export function nextOccurrenceDate(
   if (event.ranges?.length || !r || r === 'none') return event.date;
 
   const time = event.time;
-  const refMoment = time ? nowTs : logicalDaySerial(nowTs, boundaryMin);
-  const [ay, am, ad] = event.date.split('-').map(Number);
-  const anchor = Temporal.PlainDate.from({ year: ay, month: am, day: ad });
-  const now = new Date(nowTs);
-  const nowPd = toPlainDate(now);
+  const nowPd = logicalDate(nowTs, time ? 0 : boundaryMin);
+  const today = nowPd.toString();
+  const eligible = (iso: string) => time
+    ? targetTimestamp({ date: iso, time }, boundaryMin) >= nowTs
+    : iso >= today;
 
   if (r === 'weekly') {
-    // Temporal dayOfWeek: 1=Mon..7=Sun，需转为 0=Sun..6=Sat 以兼容旧逻辑
-    const anchorWD = anchor.dayOfWeek % 7;
-    const nowWD = nowPd.dayOfWeek % 7;
-    let cand = nowPd;
-    const off = (anchorWD - nowWD + 7) % 7;
-    cand = cand.add({ days: off });
-    for (let i = 0; i < 4; i++) {
-      const iso = isoOf(fromDate(cand));
-      if (candidateMoment(iso, time, boundaryMin) >= refMoment) return iso;
-      cand = cand.add({ days: 7 });
-    }
+    const anchor = Temporal.PlainDate.from(event.date);
+    const off = (anchor.dayOfWeek - nowPd.dayOfWeek + 7) % 7;
+    const cand = nowPd.add({ days: off });
+    const iso = cand.toString();
+    return eligible(iso) ? iso : cand.add({ days: 7 }).toString();
   } else if (r === 'monthly' || r === 'yearly') {
     // 在事件历法下推进。用 getTemporalForCalendar 取得该历法的实现
     // （Firefox 等原生禁用 islamic-umalqura 时自动回退 polyfill），
     // 构造与转换均用同一实现，避免原生/ polyfill 混用。
     const calId = temporalCalId(event.calendar);
     const T = getTemporalForCalendar(calId);
-    const anchorCal = T.PlainDate.from({ year: ay, month: am, day: ad }).withCalendar(calId);
+    const anchorCal = T.PlainDate.from(event.date).withCalendar(calId);
     const anchorDay = anchorCal.day;
     const anchorMonthCode = anchorCal.monthCode;
-    const nowCal = T.PlainDate.from({
-      year: now.getFullYear(),
-      month: now.getMonth() + 1,
-      day: now.getDate(),
-    }).withCalendar(calId);
+    const nowCal = T.PlainDate.from(today).withCalendar(calId);
 
     // 判断锚定是否在闰月（农历闰月 monthCode 含 'L' 后缀）
     const anchorIsLeap = isLeapMonthCode(anchorMonthCode);
 
     if (r === 'monthly') {
+      // 月初仍可能是上个月顺延的发生日。只看本月会让当天的事件提前跳到月末。
+      if (strategy.dayOverflow === 'nextMonth' && nowCal.day === 1 &&
+          anchorDay > nowCal.subtract({ months: 1 }).daysInMonth && eligible(today)) {
+        return today;
+      }
       // 从当前历法月起逐月推进：用 applyDayOverflow 统一处理目标日不存在的情况。
       // - 'rfc5545'：跳过该月（不产生候选）
       // - 'lastDay'：收敛到月末
@@ -261,13 +240,13 @@ export function nextOccurrenceDate(
       for (let i = 0; i < 13; i++) {
         const adjusted = applyDayOverflow(cand, anchorDay, strategy.dayOverflow);
         if (adjusted) {
-          const iso = isoFromCalDate(adjusted);
-          if (candidateMoment(iso, time, boundaryMin) >= refMoment) return iso;
+          const iso = adjusted.withCalendar('iso8601').toString();
+          if (eligible(iso)) return iso;
         }
         cand = cand.add({ months: 1 });
       }
     } else {
-      // yearly：逐年推进，在年内枚举月份查找 anchor 月。
+      // yearly：逐年推进，按monthCode定位锚定月，避免逐月枚举。
       //
       // 闰月策略（锚定在闰月时，适用于农历/希伯来历等含闰月的历法）：
       // - 'nonLeap'：以对应平月为准（去掉 monthCode 的 'L' 后缀匹配）
@@ -296,29 +275,23 @@ export function nextOccurrenceDate(
 
       let cand = nowCal;
       for (let i = 0; i < 24; i++) {
-        let yearStart = cand;
-        while (yearStart.month !== 1) yearStart = yearStart.subtract({ months: 1 });
-        yearStart = yearStart.with({ day: 1 });
-
-        // 收集该年所有匹配月份的候选
-        const candidates: Temporal.PlainDate[] = [];
-        let pd = yearStart;
-        for (let m = 0; m < yearStart.monthsInYear; m++) {
-          if (targetMonthCodes.includes(pd.monthCode)) {
-            candidates.push(pd);
+        for (const monthCode of targetMonthCodes) {
+          let found: Temporal.PlainDate;
+          try {
+            found = cand.with({ monthCode, day: 1 }, { overflow: 'reject' });
+          } catch (error) {
+            if (error instanceof RangeError && isLeapMonthCode(monthCode)) continue;
+            throw error;
           }
-          pd = pd.add({ months: 1 });
-        }
-
-        for (const found of candidates) {
+          if (found.monthCode !== monthCode) continue;
           // 日不存在场景（所有历法通用）：用 applyDayOverflow 统一处理
           const adjusted = applyDayOverflow(found, anchorDay, strategy.dayOverflow);
           if (adjusted) {
-            const iso = isoFromCalDate(adjusted);
-            if (candidateMoment(iso, time, boundaryMin) >= refMoment) return iso;
+            const iso = adjusted.withCalendar('iso8601').toString();
+            if (eligible(iso)) return iso;
           }
         }
-        cand = yearStart.add({ years: 1 });
+        cand = cand.add({ years: 1 });
       }
     }
   }
@@ -348,43 +321,16 @@ export function parseBoundary(hhmm: string): number {
   return (h || 0) * 60 + (m || 0);
 }
 
-/**
- * 逻辑日序号：将时间戳按自定义日界限折算为「逻辑日期」的天序号。
- * b ≤ 720：逻辑日 = (ts - b) 的本地日期
- * b > 720：逻辑日 = (ts + (1440 - b)) 的本地日期
- */
+/** 以1970-01-01为零点的逻辑日序号，仅用于比较和计算天数。 */
 export function logicalDaySerial(ts: number, boundaryMin: number): number {
-  const shift = boundaryMin <= 720 ? -boundaryMin : 1440 - boundaryMin;
-  const d = new Date(ts + shift * MIN_MS);
-  const localMidnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  return Math.round(localMidnight / DAY_MS);
+  return daySerial(logicalDate(ts, boundaryMin));
 }
 
-/** 事件目标时刻（时间戳）。仅日期事件取目标逻辑日的起始真实时刻。 */
-export function targetTimestamp(event: AevumEvent, boundaryMin: number): number {
-  const [y, m, d] = event.date.split('-').map(Number);
-  if (event.time) {
-    const [hh, mm] = event.time.split(':').map(Number);
-    return new Date(y, m - 1, d, hh || 0, mm || 0, 0).getTime();
-  }
-  // 仅日期：目标逻辑日的真实起始时刻（按界限对齐）
-  const serial = logicalDaySerial(new Date(y, m - 1, d).getTime(), 0);
-  const b = boundaryMin <= 720 ? boundaryMin : boundaryMin - 1440;
-  return serial * DAY_MS + b * MIN_MS;
-}
-
-/**
- * 按日历分解两个日期为 年/月/日（start → end，假定 end ≥ start）
- * 使用 Temporal.PlainDate.until() 做日历感知的差值分解。
- */
-function decomposeYMD(startTs: number, endTs: number): { years: number; months: number; days: number } {
-  const sDate = new Date(startTs);
-  const eDate = new Date(endTs);
-  const s = toPlainDate(sDate);
-  const e = toPlainDate(eDate);
-  const [from, to] = startTs <= endTs ? [s, e] : [e, s];
-  const diff = from.until(to, { largestUnit: 'year', smallestUnit: 'day' });
-  return { years: diff.years, months: diff.months, days: diff.days };
+/** 仅日期事件从本地逻辑日开始，晚于中午的界限对应前一天。 */
+export function targetTimestamp(event: Pick<AevumEvent, 'date' | 'time'>, boundaryMin: number): number {
+  const date = Temporal.PlainDate.from(event.date);
+  const start = !event.time && boundaryMin > 720 ? date.subtract({ days: 1 }) : date;
+  return atMinute(start, event.time ? parseBoundary(event.time) : boundaryMin, Temporal.Now.timeZoneId());
 }
 
 function pushSeg(
@@ -406,10 +352,7 @@ export function computeDiff(
     const ranges = normalizeDateRanges(event.ranges);
     const firstStart = ranges[0]?.start;
     if (firstStart) {
-      const serialOf = (iso: string) => {
-        const [y, m, d] = iso.split('-').map(Number);
-        return logicalDaySerial(new Date(y, m - 1, d).getTime(), 0);
-      };
+      const serialOf = (iso: string) => daySerial(Temporal.PlainDate.from(iso));
       const nowSerial = logicalDaySerial(nowTs, boundaryMin);
       // 首个区间尚未开始时仍是普通倒数；进入首个区间后才开始累计。
       if (nowSerial >= serialOf(firstStart)) {
@@ -439,7 +382,7 @@ export function computeDiff(
   }
 
   const hasTime = Boolean(event.time);
-  const target = targetTimestamp(event, boundaryMin);
+  const target = hasTime || granularity === 'dhms' ? targetTimestamp(event, boundaryMin) : 0;
 
   // —— 状态与天数基准 ——
   let dayDiff: number;
@@ -449,7 +392,7 @@ export function computeDiff(
     dayDiff = Math.trunc(ms / DAY_MS);
     status = Math.abs(ms) < 1000 ? 'today' : ms > 0 ? 'future' : 'past';
   } else {
-    dayDiff = logicalDaySerial(target, boundaryMin) - logicalDaySerial(nowTs, boundaryMin);
+    dayDiff = logicalDate(nowTs, boundaryMin).until(event.date).days;
     status = dayDiff > 0 ? 'future' : dayDiff < 0 ? 'past' : 'today';
   }
 
@@ -478,19 +421,17 @@ export function computeDiff(
     }
     case 'ymd':
     case 'ywd': {
-      const nowSerialTs = logicalDaySerial(nowTs, boundaryMin) * DAY_MS;
-      const targetSerialTs = logicalDaySerial(target, boundaryMin) * DAY_MS;
-      const [from, to] = nowSerialTs <= targetSerialTs ? [nowSerialTs, targetSerialTs] : [targetSerialTs, nowSerialTs];
-      const { years, months, days } = decomposeYMD(from, to);
+      const today = logicalDate(nowTs, boundaryMin);
+      const end = hasTime ? logicalDate(target, boundaryMin) : Temporal.PlainDate.from(event.date);
+      const [from, to] = Temporal.PlainDate.compare(today, end) <= 0 ? [today, end] : [end, today];
+      const { years, months, days } = from.until(to, { largestUnit: 'year' });
       if (granularity === 'ymd') {
         if (years > 0) segments.push({ unit: 'year', value: years });
         if (months > 0 || years > 0) segments.push({ unit: 'month', value: months });
         segments.push({ unit: 'day', value: days });
       } else {
         // 年（日历整年）+ 剩余天数按周分解
-        const fromPd = toPlainDate(new Date(from));
-        const afterYears = fromPd.add({ years });
-        const rest = Math.max(0, Math.round((to - fromDate(afterYears).getTime()) / DAY_MS));
+        const rest = from.add({ years }).until(to).days;
         const weeks = Math.floor(rest / 7);
         const remDays = rest % 7;
         if (years > 0) segments.push({ unit: 'year', value: years });

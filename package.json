@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:browser": "node tests/browser.mjs",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "preview": "vite preview"
@@ -22,6 +23,7 @@
   "devDependencies": {
     "@types/node": "^22.20.3",
     "@vitest/coverage-v8": "^4.1.11",
+    "playwright-core": "1.62.1",
     "typescript": "^6.0.3",
     "vite": "^5.4.19",
     "vite-plugin-pwa": "^0.21.1",

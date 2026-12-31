@@ -6,10 +6,11 @@
 import type { AevumEvent, CalendarId, Granularity, Recurrence } from '../types.js';
 import { migrateCalendarId } from '../types.js';
 import { CALENDAR_IDS } from '../utils/calendar.js';
-import { effectiveEvent, parseBoundary, sanitizeDateRanges } from '../utils/time-calc.js';
+import { effectiveEvent, logicalDate, parseBoundary, sanitizeDateRanges, targetTimestamp } from '../utils/time-calc.js';
 import { isValidGregorianISODate, isValidHM, isValidTimestamp } from '../utils/schema.js';
 import { normalizeEventTags } from './tags.js';
 import { getSettings } from './settings.js';
+import { getReadyTemporal, Temporal } from '../utils/temporal.js';
 import { safePersist } from '../utils/storage.js';
 import { sanitizeBgImage } from '../utils/bg-image.js';
 
@@ -63,48 +64,45 @@ export function sanitizeEventRecord(
   };
 }
 
-let events: AevumEvent[] = load();
+// 模块加载早于Temporal兼容包，首次读取延迟到启动引导完成后。
+let events: AevumEvent[] | undefined;
 const listeners = new Set<Listener>();
 
 function load(): AevumEvent[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        return parsed
-          .map((e) => sanitizeEventRecord(e))
-          .filter((e): e is AevumEvent => e !== null);
-      }
+  // 读取或解析整体失败时向上传播，禁止拿空列表覆盖尚未成功读取的存档。
+  // 兼容包未就绪时先失败，不能把异常当成单条数据损坏。
+  getReadyTemporal();
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (raw === null) return [];
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed)) throw new Error('Invalid events data');
+  const result: AevumEvent[] = [];
+  for (const item of parsed) {
+    try {
+      const event = sanitizeEventRecord(item);
+      if (event) result.push(event);
+    } catch {
+      // 单条异常记录不能阻止其他事件恢复。
     }
-  } catch {
-    /* 忽略损坏数据 */
   }
-  return [];
+  return result;
 }
 
-function persist(): boolean {
-  return safePersist(STORAGE_KEY, JSON.stringify(events));
-}
-
-/** 先落盘再通知；失败则回滚内存，不产生「内存已改、磁盘未存」的假象 */
+/** 先落盘再更新内存并通知，不产生「内存已改、磁盘未存」的假象 */
 function commit(next: AevumEvent[]): boolean {
-  const before = events;
+  getEvents();
+  if (!safePersist(STORAGE_KEY, JSON.stringify(next))) return false;
   events = next;
-  if (!persist()) {
-    events = before;
-    return false;
-  }
-  listeners.forEach((fn) => fn(events));
+  listeners.forEach((fn) => fn(next));
   return true;
 }
 
 export function getEvents(): AevumEvent[] {
-  return events;
+  return events ??= load();
 }
 
 export function getEvent(id: string): AevumEvent | undefined {
-  return events.find((e) => e.id === id);
+  return getEvents().find((e) => e.id === id);
 }
 
 /** 写入失败时返回 null，调用方据此避免显示「保存成功」 */
@@ -114,16 +112,18 @@ export function addEvent(ev: Omit<AevumEvent, 'id' | 'createdAt'>): AevumEvent |
     id: `ev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
     createdAt: Date.now(),
   };
-  return commit([...events, item]) ? item : null;
+  return commit([...getEvents(), item]) ? item : null;
 }
 
 export function updateEvent(id: string, patch: Partial<Omit<AevumEvent, 'id'>>): boolean {
+  const events = getEvents();
   const idx = events.findIndex((e) => e.id === id);
   if (idx < 0) return false;
   return commit(events.map((e) => (e.id === id ? { ...e, ...patch } : e)));
 }
 
 export function deleteEvent(id: string): boolean {
+  const events = getEvents();
   const before = events.length;
   const next = events.filter((e) => e.id !== id);
   if (next.length === before) return false;
@@ -133,7 +133,7 @@ export function deleteEvent(id: string): boolean {
 /** 从所有事件中移除某个标签 id（删除标签时调用，保持数据一致） */
 export function removeTagIdFromAllEvents(id: string): void {
   let changed = false;
-  const next = events.map((e) => {
+  const next = getEvents().map((e) => {
     if (!e.tags.includes(id)) return e;
     changed = true;
     return { ...e, tags: e.tags.filter((t) => t !== id) };
@@ -156,21 +156,44 @@ export function __resetForTesting(): void {
   events = load();
 }
 
-/** 排序：置顶优先，其次按目标日期升序（未来近者在前）
- *  循环事件使用「下一次发生日期」参与排序，避免锚点（可能是过去）乱序 */
-export function sortedEvents(list: AevumEvent[]): AevumEvent[] {
-  const boundary = parseBoundary(getSettings().dayBoundary);
-  const now = Date.now();
-  const s = getSettings();
-  const keyOf = (e: AevumEvent) => {
-    const eff = effectiveEvent(e, now, boundary, {
-      dayOverflow: s.dayOverflow,
-      leapMonthStrategy: s.leapMonthStrategy,
-    });
-    return eff.date + (eff.time ?? 'T00:00');
-  };
-  return [...list].sort((a, b) => {
-    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-    return keyOf(a).localeCompare(keyOf(b));
-  });
+// Store更新事件时会替换对象。用原始事件作键，避免丢失月末、闰月等循环锚点。
+const occurrences = new WeakMap<AevumEvent, {
+  value: AevumEvent;
+  from: number;
+  through: number;
+  settings: ReturnType<typeof getSettings>;
+  zone: string;
+}>();
+
+/** 排序、卡片、详情和分享共用同一次推算。时钟回拨、设置变化或切换时区会重新计算。 */
+export function occurrenceFor(event: AevumEvent, now: number): AevumEvent {
+  if (event.ranges?.length || !event.recurrence || event.recurrence === 'none') return event;
+  const settings = getSettings();
+  const zone = Temporal.Now.timeZoneId();
+  const cached = occurrences.get(event);
+  if (cached && cached.zone === zone && cached.from <= now && now <= cached.through &&
+      cached.settings.dayBoundary === settings.dayBoundary &&
+      cached.settings.dayOverflow === settings.dayOverflow &&
+      cached.settings.leapMonthStrategy === settings.leapMonthStrategy) {
+    return cached.value;
+  }
+
+  const boundary = parseBoundary(settings.dayBoundary);
+  const value = effectiveEvent(event, now, boundary, settings);
+  const through = event.time
+    ? targetTimestamp(value, boundary)
+    : targetTimestamp({ date: logicalDate(now, boundary).add({ days: 1 }).toString() }, boundary) - 1;
+  occurrences.set(event, { value, from: now, through, settings, zone });
+  return value;
+}
+
+/** 置顶优先，每条记录只计算一次排序键，保留原始事件供编辑和下次循环使用。 */
+export function sortedEvents(list: readonly AevumEvent[], now = Date.now()): AevumEvent[] {
+  return list.map(event => {
+    const { date, time } = occurrenceFor(event, now);
+    return { event, key: date + (time ?? '00:00') };
+  }).sort((a, b) => {
+    if (a.event.pinned !== b.event.pinned) return a.event.pinned ? -1 : 1;
+    return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+  }).map(({ event }) => event);
 }

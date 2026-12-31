@@ -116,7 +116,5 @@ export function getSchemeColors(seed: string, dark: boolean): Record<string, str
 media.addEventListener('change', () => {
   if (lastSettings && lastSettings.themeMode === 'system') {
     applyTheme(lastSettings);
-  } else {
-    listeners.forEach((fn) => fn(media.matches));
   }
 });

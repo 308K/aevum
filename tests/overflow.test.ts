@@ -1,12 +1,11 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { ensureTemporalReady, getTemporalForCalendar } from '../src/utils/temporal.js';
 import { temporalCalId } from '../src/utils/calendar.js';
 import { nextOccurrenceDate } from '../src/utils/time-calc.js';
 import type { AevumEvent, CalendarId, DayOverflow, LeapMonthStrategy } from '../src/types.js';
 
-beforeAll(async () => {
-  await ensureTemporalReady();
-});
+// 下方describe在收集用例时就要查找闰月。
+await ensureTemporalReady();
 
 const mk = (date: string, recurrence: AevumEvent['recurrence'], calendar: AevumEvent['calendar'] = 'gregory', time?: string): AevumEvent => ({
   id: 't', name: 't', date, calendar, recurrence, granularity: 'day', tags: [], pinned: false, createdAt: 0, time,

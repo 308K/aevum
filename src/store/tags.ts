@@ -54,9 +54,11 @@ function commit(next: TagDef[]): boolean {
   return true;
 }
 
-// 首次运行：把预设种子持久化
-if (typeof localStorage !== 'undefined' && !localStorage.getItem(STORAGE_KEY)) {
-  persist();
+// 浏览器可能禁止读取存储，交由入口统一显示可恢复的启动错误。
+try {
+  if (localStorage.getItem(STORAGE_KEY) === null) persist();
+} catch {
+  // 读取失败时不要用预设值覆盖用户标签。
 }
 
 export function getTags(): TagDef[] {

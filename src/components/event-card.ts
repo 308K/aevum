@@ -8,9 +8,10 @@ import { LitElement, html, css, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { AevumEvent, CalendarId, DateRange, Recurrence } from '../types.js';
 import { formatEventDate, weekdaySuffix } from '../utils/calendar.js';
-import { effectiveEvent, parseBoundary, computeDiff, logicalDaySerial } from '../utils/time-calc.js';
+import { occurrenceFor } from '../store/events.js';
+import { parseBoundary, computeDiff } from '../utils/time-calc.js';
 import { statusLabel } from '../utils/format.js';
-import { getSettings } from '../store/settings.js';
+import { getSettings, onSettingsChange } from '../store/settings.js';
 import { resolveEventTags, tagDisplay } from '../store/tags.js';
 import { getLocale, onLocaleChange, t, formatNumber } from '../i18n.js';
 import { icon } from '../icons.js';
@@ -162,7 +163,8 @@ export class EventCard extends LitElement {
   private internals?: A11yInternals;
   private ariaName = '';
   private unsubLocale?: () => void;
-  private unsubDay?: () => void;
+  private unsubSettings?: () => void;
+  private unsubClock?: () => void;
 
   connectedCallback() {
     super.connectedCallback();
@@ -174,10 +176,17 @@ export class EventCard extends LitElement {
     this.addEventListener('click', this.onActivate);
     this.addEventListener('keydown', this.onActivate);
     this.unsubLocale = onLocaleChange(() => this.requestUpdate());
-    // 跨逻辑日重渲染：卡片读屏名称里的天数/「今天」状态不能停留在昨天
-    this.unsubDay = onTick(() => this.requestUpdate(), {
-      serialOf: (now) => logicalDaySerial(now, parseBoundary(getSettings().dayBoundary)),
-    });
+    this.unsubSettings = onSettingsChange(() => this.requestUpdate());
+    if (this.hasUpdated) this.bindClock();
+  }
+
+  private bindClock() {
+    this.unsubClock?.();
+    this.unsubClock = onTick(() => this.requestUpdate(), this.event.time ? 'minute' : 'day');
+  }
+
+  protected willUpdate(changed: PropertyValues) {
+    if (changed.has('event') && this.isConnected) this.bindClock();
   }
 
   disconnectedCallback() {
@@ -185,7 +194,8 @@ export class EventCard extends LitElement {
     this.removeEventListener('click', this.onActivate);
     this.removeEventListener('keydown', this.onActivate);
     this.unsubLocale?.();
-    this.unsubDay?.();
+    this.unsubSettings?.();
+    this.unsubClock?.();
   }
 
   protected updated(changed: PropertyValues) {
@@ -220,14 +230,8 @@ export class EventCard extends LitElement {
    * role=button 的 aria-label 会屏蔽全部子节点内容，
    * 必须拼装完整描述，否则读屏用户无法获知倒数天数（WCAG 4.1.2）。
    */
-  private accessibleName(dateLine: string): string {
-    const s = getSettings();
-    const eff = effectiveEvent(this.event, Date.now(), parseBoundary(s.dayBoundary), {
-      dayOverflow: s.dayOverflow,
-      leapMonthStrategy: s.leapMonthStrategy,
-    });
-    // 天数摘要固定用「仅天数」粒度，跨粒度设置保持一致的读屏体验
-    const diff = computeDiff(eff, Date.now(), parseBoundary(s.dayBoundary), 'day');
+  private accessibleName(dateLine: string, ev: AevumEvent, now: number): string {
+    const diff = computeDiff(ev, now, parseBoundary(getSettings().dayBoundary), 'day');
     const days = formatNumber(diff.segments[0]?.value ?? 0);
     if (diff.status === 'today' && diff.kind !== 'range') {
       return t('ariaCardToday', { name: this.event.name, date: dateLine });
@@ -236,11 +240,8 @@ export class EventCard extends LitElement {
   }
 
   render() {
-    const s = getSettings();
-    const ev = effectiveEvent(this.event, Date.now(), parseBoundary(s.dayBoundary), {
-      dayOverflow: s.dayOverflow,
-      leapMonthStrategy: s.leapMonthStrategy,
-    });
+    const now = Date.now();
+    const ev = occurrenceFor(this.event, now);
     const recurring = ev.recurrence && ev.recurrence !== 'none';
     const dateLine = ev.ranges?.length
       ? this.formatRanges(ev.ranges, ev.calendar)
@@ -251,7 +252,7 @@ export class EventCard extends LitElement {
         ]
           .filter(Boolean)
           .join(' ');
-    this.ariaName = this.accessibleName(dateLine);
+    this.ariaName = this.accessibleName(dateLine, ev, now);
     return html`
       <div class="card">
         ${isSafeBgImage(ev.bgImage)
@@ -276,7 +277,7 @@ export class EventCard extends LitElement {
                 (tag) => html`<span class="tag" style=${this.tagStyle(tag.color)}><span class="dot"></span>${tagDisplay(tag)}</span>`
               )}
             </div>
-            <time-display .event=${ev}></time-display>
+            <time-display .event=${this.event}></time-display>
           </div>
         </div>
       </div>

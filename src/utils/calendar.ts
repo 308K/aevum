@@ -1,5 +1,5 @@
 /**
- * 历法工具 —— 基于 TC39 Temporal API（原生或 @js-temporal/polyfill）
+ * 历法工具 —— 基于 TC39 Temporal API（原生或temporal-polyfill）
  * - 公历/农历/伊斯兰历/希伯来历/波斯历/佛教历/日本和历的正反双向转换
  * - 农历完全使用汉字显示，并同时展示公元纪年与干支纪年（如：2026年 丙午年 正月十五）
  * - 利用 Temporal.PlainDate.withCalendar() 做精确历法转换，无需 Intl 扫描

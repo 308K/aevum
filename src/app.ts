@@ -1,15 +1,15 @@
 /**
  * 应用外壳：Top App Bar + 哈希路由 + FAB + Snackbar
- * 主题与语言在此初始化并响应设置变化
+ * 主题与语言由入口初始化，外壳订阅实际生效的模式
  */
 import { LitElement, html, css, type PropertyValues } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import '@material/web/fab/fab.js';
 import '@material/web/button/filled-button.js';
 import '@material/web/iconbutton/icon-button.js';
-import { getSettings, onSettingsChange, updateSettings } from './store/settings.js';
-import { applyTheme } from './theme.js';
-import { applyLocalePref, onLocaleChange, t } from './i18n.js';
+import { getSettings, updateSettings } from './store/settings.js';
+import { onThemeChange, resolveDark } from './theme.js';
+import { onLocaleChange, t } from './i18n.js';
 import { icon } from './icons.js';
 import { isInstallable, onInstallAvailable, promptInstall } from './install.js';
 import { applyUpdate, getUpdateState, onUpdateState } from './update.js';
@@ -263,7 +263,7 @@ export class AevumApp extends LitElement {
   @state() private routeLoading: Route | null = null;
   @state() private routeError: Route | null = null;
 
-  private unsubSettings?: () => void;
+  private unsubTheme?: () => void;
   private unsubLocale?: () => void;
   private unsubInstall?: () => void;
   private unsubUpdate?: () => void;
@@ -304,12 +304,8 @@ export class AevumApp extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    // 初始化主题与语言
-    const s = getSettings();
-    applyLocalePref(s.locale);
-    this.applyAll();
-
-    this.unsubSettings = onSettingsChange(() => this.applyAll());
+    this.themeMode = resolveDark(getSettings().themeMode) ? 'dark' : 'light';
+    this.unsubTheme = onThemeChange(dark => { this.themeMode = dark ? 'dark' : 'light'; });
     this.unsubLocale = onLocaleChange(() => this.requestUpdate());
     this.unsubInstall = onInstallAvailable(() => {
       this.installAvailable = isInstallable();
@@ -332,7 +328,7 @@ export class AevumApp extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this.unsubSettings?.();
+    this.unsubTheme?.();
     this.unsubLocale?.();
     this.unsubInstall?.();
     this.unsubUpdate?.();
@@ -358,12 +354,6 @@ export class AevumApp extends LitElement {
       this.route === 'home'
         ? t('titleHome')
         : t('titlePage', { page: this.pageTitle, app: t('appName') });
-  }
-
-  private applyAll() {
-    const s = getSettings();
-    applyLocalePref(s.locale);
-    this.themeMode = applyTheme(s);
   }
 
   private syncRouteFromHash(hash: string) {

@@ -15,7 +15,7 @@
  * 入口（强制非原生实现 + 全部日历系统）。
  *
  * 性能优化：polyfill 通过动态 import() 按需加载。有原生 Temporal 且所有日历
- * 都支持的浏览器（Chrome 144+、Edge 144+、Bun 1.4+）完全不会下载 polyfill。
+ * 都支持的浏览器无需执行polyfill。Service Worker仍预缓存该分块供离线启动使用。
  * 应用启动时调用 ensureTemporalReady() 确保在渲染前就绪。
  *
  * 用法：所有需要 Temporal 的模块都从此文件导入，而非直接引用全局或 polyfill。
@@ -39,7 +39,11 @@ interface TemporalRuntime {
       b: PolyfillTemporalType.PlainDateLike
     ): number;
   };
+  Instant: {
+    fromEpochMilliseconds(ms: number): PolyfillTemporalType.Instant;
+  };
   Now: {
+    timeZoneId(): string;
     plainDateISO(timeZone?: PolyfillTemporalType.TimeZoneLike): PolyfillTemporalType.PlainDate;
   };
 }
@@ -110,7 +114,8 @@ export function useNativeForCalendar(calId: string): boolean {
  */
 export function getTemporalForCalendar(calId: string): TemporalRuntime {
   if (useNativeForCalendar(calId) && _native) return _native;
-  return _polyfillLoaded!;
+  if (!_polyfillLoaded) throw new Error('Temporal is not ready');
+  return _polyfillLoaded;
 }
 
 /**
@@ -122,7 +127,7 @@ export function getTemporalForCalendar(calId: string): TemporalRuntime {
 function needsPolyfill(): boolean {
   if (!_native) return true;
   const cals = ['gregory', 'chinese', 'islamic-umalqura', 'islamic-civil', 'islamic-tbla', 'hebrew', 'persian', 'buddhist', 'japanese', 'roc', 'indian', 'ethiopic', 'ethiopic-amete-alem', 'coptic', 'dangi'];
-  return cals.some((c) => !nativeSupportsCalendar(c));
+  return cals.some((c) => !useNativeForCalendar(c));
 }
 
 /**
@@ -138,8 +143,10 @@ export async function ensureTemporalReady(): Promise<void> {
 /**
  * 获取当前激活的 Temporal 实现（原生或已加载的 polyfill）。
  */
-function activeImpl(): TemporalRuntime {
-  return _native ?? _polyfillLoaded!;
+export function getReadyTemporal(): TemporalRuntime {
+  const impl = _native ?? _polyfillLoaded;
+  if (!impl) throw new Error('Temporal is not ready');
+  return impl;
 }
 
 /**
@@ -150,16 +157,16 @@ export const Temporal: TemporalRuntime = new Proxy(
   {} as TemporalRuntime,
   {
     get(_target, prop: string | symbol) {
-      return Reflect.get(activeImpl(), prop);
+      return Reflect.get(getReadyTemporal(), prop);
     },
     has(_target, prop: string | symbol) {
-      return Reflect.has(activeImpl(), prop);
+      return Reflect.has(getReadyTemporal(), prop);
     },
     ownKeys() {
-      return Reflect.ownKeys(activeImpl());
+      return Reflect.ownKeys(getReadyTemporal());
     },
     getOwnPropertyDescriptor(_target, prop: string | symbol) {
-      return Reflect.getOwnPropertyDescriptor(activeImpl(), prop);
+      return Reflect.getOwnPropertyDescriptor(getReadyTemporal(), prop);
     },
   }
 );

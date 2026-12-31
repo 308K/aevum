@@ -62,16 +62,15 @@
 | 日期/历法 | [TC39 Temporal API](https://tc39.es/proposal-temporal/) | 原生优先，按需回退 `temporal-polyfill` |
 | 构建 | [Vite 5](https://vitejs.dev/) + [vite-plugin-pwa](https://vite-pwa-org.netlify.app/) | 路由级代码分割 + Service Worker |
 | 语言 | [TypeScript](https://www.typescriptlang.org/) | 严格类型，`tsc --noEmit` 检查 |
-| 测试 | [Vitest](https://vitest.dev/) | 424 条断言，CI 集成 |
+| 测试 | [Vitest](https://vitest.dev/) | 多时区回归和浏览器交互测试 |
 | 包管理 | [Bun](https://bun.sh/) | 依赖安装与脚本运行 |
 
 ### 性能优化
 
-- **Temporal polyfill 按需加载**：有原生 Temporal 的浏览器（Chrome 144+、Bun 1.4+）不下载 polyfill chunk（节省 ~44KB gzip）。
-- **路由级代码分割**：编辑页、设置页、分享图页均为懒加载 chunk，首屏仅加载主页。
-- **首屏骨架**：`index.html` 内联静态骨架与 `<meta name="color-scheme" content="light dark">`，polyfill 加载期间不白屏、暗色模式不闪白。
-- **分级时钟**：秒级时钟在页面隐藏时暂停；仅「时分秒」粒度每秒刷新，其它粒度跨逻辑日才重算；第 5 张之后的卡片用 `content-visibility: auto` + `contain-intrinsic-size` 延迟渲染。
-- **构建产物**：主 chunk ~75KB gzip，Temporal polyfill chunk ~25KB gzip（按需），路由 chunk 约 4.6–16.1KB gzip；编辑/设置专用输入控件拆为共享 chunk，仅在进入相关页面时注册与下载。
+- **启动与离线**：在Temporal就绪后读取本地事件。原生支持所有历法时无需执行兼容包，Service Worker仍预缓存兼容包及各页面分块，确保离线可用。
+- **路由级代码分割**：编辑、设置和分享图页均按路由加载。首屏骨架支持暗色模式与加载失败重试。
+- **首页**：先按标签筛选，再按置顶状态和下次发生日期排序。列表、详情与分享图共用循环计算结果，事件修改、跨日、到达目标时刻或更换循环策略时重新计算。
+- **分级时钟**：日时分秒视图每秒刷新，其他带时间的事件按分钟刷新，纯日期事件按逻辑日刷新。页面隐藏时暂停，恢复可见后立即更新。
 
 ## 本地开发
 
@@ -87,15 +86,19 @@ bun run preview    # 本地预览构建产物
 
 ## 测试
 
-项目使用 [Vitest](https://vitest.dev/) 作为自动化测试框架，424 条断言覆盖历法转换、时间计算、循环事件、多段日期区间累计、主题管理、备份导入与失败回滚，以及 IME 回车、Esc 分级、背景图白名单与存储配额兜底等回归：
+项目使用 [Vitest](https://vitest.dev/) 作为自动化测试框架，覆盖历法转换、时间计算、循环事件、多段日期区间累计、主题管理、备份导入与失败回滚，以及 IME 回车、Esc 分级、背景图白名单与存储配额兜底等回归：
 
 ```bash
 bun run test          # 单次运行全部测试
 bun run test:watch    # watch 模式
 bun run test:coverage # 带覆盖率报告
+bun run build         # 生成浏览器测试所需的生产产物
+bun run test:browser  # 在独立的无头浏览器中测试生产产物
 ```
 
-GitHub Actions CI 在每次 push / PR 时自动运行 `typecheck` + `test` + `build`（[CI 状态](https://github.com/308K/aevum/actions/workflows/ci.yml)）。
+浏览器测试使用Playwright Core驱动已安装的浏览器。Windows默认使用Edge，其余平台默认使用Chrome。可设置环境变量`BROWSER_CHANNEL`为`msedge`或`chrome`。测试分别使用默认环境和强制加载Temporal兼容包的环境，覆盖标签筛选、倒数更新、离线重启、日历键盘导航和滑动翻页。
+
+[GitHub Actions CI](https://github.com/308K/aevum/actions/workflows/ci.yml)执行类型检查，在UTC、Asia/Shanghai和America/New_York三个时区运行Vitest，随后构建并运行浏览器测试。
 
 ## 部署
 
@@ -144,7 +147,13 @@ aevum/
 ├── public/
 │   ├── icons/                  # PWA 图标（PNG / SVG）
 │   └── robots.txt
-├── tests/                      # Vitest 自动化测试（424 条断言）
+├── tests/                      # Vitest 自动化测试与浏览器回归
+│   ├── browser.mjs             # 生产构建浏览器交互与离线测试
+│   ├── startup.test.ts         # 事件读取时序与存档保护
+│   ├── clock-date.test.ts      # 时区、日界限和循环
+│   ├── tick.test.ts            # 分级时钟
+│   ├── event-list.test.ts      # 排序与循环缓存
+│   ├── calendar-grid.test.ts   # 七列网格与相邻月
 │   ├── setup.ts                # 测试环境垫片（localStorage / navigator / i18n）
 │   ├── calendar.test.ts        # 历法转换 / 纪元 / 差值 / 循环 / 网格 / 表头
 │   ├── date-range.test.ts      # 日期区间清洗 / 合并 / 多段累计 / 日界限
@@ -165,7 +174,7 @@ aevum/
     ├── icons.ts                # 内联 SVG 图标
     ├── install.ts              # PWA 安装提示
     ├── update.ts               # 应用更新检测（封装 virtual:pwa-register）
-    ├── tick.ts                 # 每秒 tick（dhms 粒度用）
+    ├── tick.ts                 # 秒、分钟、逻辑日共享时钟
     ├── styles/
     │   └── global.css          # 全局样式
     ├── components/             # Web Components
@@ -173,6 +182,8 @@ aevum/
     │   ├── event-detail.ts     # 事件详情弹窗
     │   ├── time-display.ts     # 时间展示（消费计算层结果）
     │   ├── date-calendar.ts    # 日历式日期选择器（键盘导航 + 滑动翻页 + ARIA）
+    │   ├── date-calendar.styles.ts # 日历样式
+    │   ├── calendar-swipe.ts   # 日历指针手势
     │   ├── color-picker.ts     # 主题色选择器
     │   └── app-snackbar.ts     # Snackbar 提示
     ├── pages/                  # 页面
@@ -187,6 +198,7 @@ aevum/
     │   └── themes.ts           # 主题色管理（settings.customThemes 派生）
     ├── utils/                  # 计算层（纯函数、无 DOM）
     │   ├── temporal.ts         # Temporal 桥接：原生优先 / polyfill 按需加载
+    │   ├── calendar-grid.ts    # 周起始日和月视图网格
     │   ├── calendar.ts         # 多历法 ↔ 公历键双向转换 / formatEventDate
     │   ├── time-calc.ts        # 差异引擎 computeDiff / 日界限 / nextOccurrenceDate
     │   ├── backup.ts           # JSON 备份导入/导出 + 结构校验

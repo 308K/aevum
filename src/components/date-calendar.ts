@@ -9,7 +9,10 @@
  * - 滑动翻页：三面板轨道预渲染 [前月, 当前月, 后月]，左右拖拽切换月份全程无白屏；
  *   邻月面板整体 inert（不进读屏树、不可聚焦、不参与命中测试）
  */
-import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
+import { LitElement, html, nothing, type PropertyValues } from 'lit';
+import { calendarStyles } from './date-calendar.styles.js';
+import { CalendarSwipe } from './calendar-swipe.js';
+import { calendarRows, firstDayOfWeek, type PanelData, type YearMonth } from '../utils/calendar-grid.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import {
   monthCalendarDays,
@@ -24,15 +27,11 @@ import {
 } from '../utils/calendar.js';
 import { Temporal } from '../utils/temporal.js';
 import {
-  applySwipeResistance,
-  resolveSwipeAxis,
-  resolveSwipePage,
   trackGeometry,
   trackTurnOffset,
   SWIPE_ANIM_MS,
-  type SwipeAxis,
 } from '../utils/swipe.js';
-import type { CalendarId, DateRange, WeekStart } from '../types.js';
+import type { CalendarId, DateRange } from '../types.js';
 import { getLocale, t } from '../i18n.js';
 import { getSettings, onSettingsChange } from '../store/settings.js';
 import { icon } from '../icons.js';
@@ -43,23 +42,6 @@ const YM_HINT_ID = 'aevum-cal-ym-hint';
 
 /** 视图模式：日期网格 / 年份选择 / 月份选择 */
 type ViewMode = 'days' | 'years' | 'months';
-
-/** 历法年/月键对 */
-type YearMonth = { yearKey: string; monthKey: string };
-
-/** 单个面板（一个月）的渲染数据 */
-interface PanelData extends YearMonth {
-  /** 该月全部日格 */
-  cells: CalDayCell[];
-  /** 按 7 列切分后的行；null 为空白占位 */
-  rows: ({ cell: CalDayCell; muted: boolean } | null)[][];
-  /** 本地化的年月标题 */
-  label: string;
-  /** 是否为当前视图月（决定 tabindex / aria / inert） */
-  isCurrent: boolean;
-  /** 该面板内应获 tabindex=0 的日格 ISO；邻月面板恒为 ''（全部 -1） */
-  focusKey: string;
-}
 
 function toISO(d: Date): string {
   const pd = Temporal.PlainDate.from({
@@ -85,463 +67,9 @@ function delay(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-/** 取某 locale 的每周首日列索引（0=周日 … 6=周六）
- *  优先用 Intl weekInfo；override 为固定选择（'sunday'/'monday'/'saturday'）时直接采用；
- *  override 为 'locale' 或省略时回退到语言惯例。 */
-function firstDayOfWeek(locale: string, override?: WeekStart): number {
-  if (override && override !== 'locale') {
-    switch (override) {
-      case 'sunday': return 0;
-      case 'monday': return 1;
-      case 'saturday': return 6;
-    }
-  }
-  try {
-    const li = new Intl.Locale(locale) as Intl.Locale & {
-      getWeekInfo?: () => { firstDay: number };
-      weekInfo?: { firstDay: number };
-    };
-    const wi = li.getWeekInfo?.() ?? li.weekInfo;
-    if (wi && typeof wi.firstDay === 'number') return wi.firstDay === 7 ? 0 : wi.firstDay;
-  } catch {
-    /* 忽略，按下方惯例回退 */
-  }
-  return locale.startsWith('zh') ? 1 : 0;
-}
-
 @customElement('date-calendar')
 export class DateCalendar extends LitElement {
-  static styles = css`
-    :host {
-      display: block;
-      width: 100%;
-      text-autospace: normal;
-      /* 固定主体高度（周标题40px + 6行日格288px），避免随各月星期数或视图切换跳动 */
-      --cal-body-height: 328px;
-    }
-    :host([expanded]) {
-      display: flex;
-      flex-direction: column;
-      flex: 1;
-      min-height: 0;
-      height: 100%;
-    }
-    .picker {
-      background: transparent;
-    }
-    :host([expanded]) .picker {
-      display: flex;
-      flex-direction: column;
-      flex: 1;
-      min-height: 0;
-      height: 100%;
-    }
-    .header {
-      display: flex;
-      align-items: center;
-      height: 56px;
-      box-sizing: border-box;
-      gap: 0;
-      margin: 0;
-      padding: 4px 12px 4px 24px;
-    }
-    .title-group {
-      flex: 1;
-      min-width: 0;
-      display: flex;
-      align-items: center;
-      justify-content: flex-start;
-    }
-    .title-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      min-width: 0;
-      height: 40px;
-      box-sizing: border-box;
-      border: none;
-      border-radius: 999px;
-      background: transparent;
-      color: var(--md-sys-color-on-surface-variant);
-      font: inherit;
-      font-size: 0.875rem;
-      font-weight: 500;
-      line-height: 20px;
-      cursor: pointer;
-      padding: 0 10px 0 12px;
-      transition: background 0.15s ease;
-    }
-    .title-label {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .title-btn:hover {
-      background: color-mix(in oklch, var(--md-sys-color-on-surface-variant) 8%, transparent);
-    }
-    .title-btn:focus-visible {
-      outline: 2px solid var(--md-sys-color-primary);
-      outline-offset: 2px;
-    }
-    .title-btn.active {
-      color: var(--md-sys-color-on-surface-variant);
-    }
-    .nav {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 48px;
-      height: 48px;
-      flex: none;
-      border: none;
-      border-radius: 50%;
-      background: transparent;
-      color: var(--md-sys-color-on-surface-variant);
-      cursor: pointer;
-      transition: background 0.15s ease;
-    }
-    .nav:hover {
-      background: color-mix(in oklch, var(--md-sys-color-on-surface-variant) 8%, transparent);
-    }
-    .nav:focus-visible {
-      outline: 2px solid var(--md-sys-color-primary);
-      outline-offset: 2px;
-    }
-    .weekdays {
-      display: grid;
-      grid-template-columns: repeat(7, 1fr);
-      height: 40px;
-      margin: 0;
-    }
-    .wd {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      font-size: 0.875rem;
-      line-height: 20px;
-      color: var(--md-sys-color-on-surface-variant);
-      padding: 0;
-    }
-    /* ---- 滑动翻页：视口裁切 + 三面板轨道（相邻月预渲染，翻页无白屏） ---- */
-    .viewport {
-      overflow: hidden;
-      min-height: var(--cal-body-height);
-      /* 只允许浏览器处理纵向平移，横向手势才会以 pointermove 送达组件 */
-      touch-action: pan-y;
-      -webkit-user-select: none;
-      user-select: none;
-    }
-    /* 轨道宽度/位移由 render 按面板数内联给出（--track-w / --track-shift） */
-    .track {
-      display: flex;
-      align-items: flex-start;
-      width: var(--track-w, 300%);
-      margin-left: var(--track-shift, -100%);
-      will-change: transform;
-    }
-    /* 面板即 role=grid 容器：自身也是列布局，省掉中间层以保住 grid > row > gridcell 三层结构 */
-    .panel {
-      display: flex;
-      flex-direction: column;
-      flex: none;
-      box-sizing: border-box;
-      width: var(--panel-w, 33.3333%);
-      min-height: var(--cal-body-height);
-      padding: 0 12px;
-      transition: opacity 0.15s ease;
-    }
-    /* 极窄视口（≤340px）下收紧侧边距，保证 7×40px 日格不横向溢出 */
-    @media (max-width: 340px) {
-      .panel {
-        padding: 0 4px;
-      }
-    }
-    /* 拖拽中给邻月降透明度，强调当前页；翻页动画阶段（anim）不降，避免滑入的邻月半透明 */
-    .viewport.dragging .panel:not(.current) {
-      opacity: 0.4;
-    }
-    /* 仅在松手后的动画阶段开启过渡，拖拽过程必须即时跟手。
-       减弱动效下默认静态，仅在 no-preference 时启用位移动画 */
-    @media (prefers-reduced-motion: no-preference) {
-      .viewport.anim .track {
-        transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
-      }
-    }
-    .grid-row {
-      display: grid;
-      grid-template-columns: repeat(7, 1fr);
-      height: 48px;
-    }
-    .empty {
-      display: block;
-      height: 48px;
-      pointer-events: none;
-    }
-    .day {
-      width: 40px;
-      height: 40px;
-      padding: 0;
-      margin: 4px auto;
-      border: none;
-      border-radius: 50%;
-      background: transparent;
-      color: var(--md-sys-color-on-surface);
-      font: inherit;
-      font-size: 0.875rem;
-      font-weight: 400;
-      line-height: 20px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
-    }
-    .day:hover {
-      background: color-mix(in oklch, var(--md-sys-color-on-surface) 8%, transparent);
-    }
-    .day:focus-visible {
-      outline: 2px solid var(--md-sys-color-primary);
-      outline-offset: 2px;
-      position: relative;
-      z-index: 1;
-    }
-    .day.muted {
-      color: color-mix(in oklch, var(--md-sys-color-on-surface) 38%, transparent);
-    }
-    .day.disabled {
-      opacity: 0.38;
-      cursor: default;
-    }
-    .day.disabled:hover {
-      background: transparent;
-    }
-    .day.today {
-      box-shadow: inset 0 0 0 1px var(--md-sys-color-primary);
-      color: var(--md-sys-color-primary);
-    }
-    .day.selected {
-      background: var(--md-sys-color-primary);
-      color: var(--md-sys-color-on-primary);
-    }
-    .day.range {
-      position: relative;
-      isolation: isolate;
-      width: 100%;
-      height: 40px;
-      margin: 4px 0;
-      border-radius: 0;
-      background: var(--md-sys-color-secondary-container);
-      color: var(--md-sys-color-on-secondary-container);
-    }
-    .day.range.selected {
-      background: transparent;
-      color: var(--md-sys-color-on-primary);
-    }
-    .day.range.selected::before {
-      content: '';
-      position: absolute;
-      z-index: -1;
-      top: 0;
-      left: 50%;
-      width: 40px;
-      height: 40px;
-      transform: translateX(-50%);
-      border-radius: 50%;
-      background: var(--md-sys-color-primary);
-    }
-    .day.range.range-start {
-      background: linear-gradient(to right, transparent 50%, var(--md-sys-color-secondary-container) 50%);
-    }
-    .day.range.range-end {
-      background: linear-gradient(to right, var(--md-sys-color-secondary-container) 50%, transparent 50%);
-    }
-    .day.range:not(.selected).muted {
-      opacity: 0.55;
-    }
-    .day.selected.today,
-    .day.range.today {
-      box-shadow: none;
-    }
-
-    /* ---- 展开模式：纵向多月滚动视图 ---- */
-    .expanded-weekdays {
-      flex: none;
-      padding: 0 12px;
-      border-bottom: 1px solid var(--md-sys-color-outline-variant);
-    }
-    .expanded-scroll {
-      flex: 1;
-      min-height: 0;
-      overflow-y: auto;
-      overscroll-behavior: contain;
-      padding: 0 12px 24px;
-      scrollbar-width: thin;
-      scrollbar-color: var(--md-sys-color-outline-variant) transparent;
-    }
-    .expanded-scroll::-webkit-scrollbar {
-      width: 6px;
-    }
-    .expanded-scroll::-webkit-scrollbar-thumb {
-      background: var(--md-sys-color-outline-variant);
-      border-radius: 3px;
-    }
-    @media (max-width: 340px) {
-      .expanded-weekdays,
-      .expanded-scroll {
-        padding-left: 4px;
-        padding-right: 4px;
-      }
-    }
-    .month-section {
-      padding-top: 20px;
-    }
-    .month-section:first-child {
-      padding-top: 12px;
-    }
-    .month-section-title {
-      margin: 0 0 8px;
-      padding: 0 12px;
-      font-size: 0.875rem;
-      font-weight: 500;
-      line-height: 20px;
-      color: var(--md-sys-color-on-surface-variant);
-    }
-
-    /* ---- 年份/月份选择视图 ---- */
-    .view-panel {
-      box-sizing: border-box;
-      height: var(--cal-body-height);
-      min-height: var(--cal-body-height);
-      padding: 0 20px;
-    }
-    :host([expanded]) .view-panel {
-      display: flex;
-      flex-direction: column;
-      flex: 1;
-      min-height: 0;
-      height: auto;
-      padding-bottom: 16px;
-    }
-    .year-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(72px, 1fr));
-      grid-auto-rows: 36px;
-      gap: 16px 8px;
-      overflow-y: auto;
-      max-height: var(--cal-body-height);
-      scrollbar-width: thin;
-      scrollbar-color: var(--md-sys-color-outline-variant) transparent;
-    }
-    :host([expanded]) .year-grid {
-      flex: 1;
-      min-height: 0;
-      max-height: none;
-    }
-    .year-grid::-webkit-scrollbar {
-      width: 6px;
-    }
-    .year-grid::-webkit-scrollbar-thumb {
-      background: var(--md-sys-color-outline-variant);
-      border-radius: 3px;
-    }
-    .year-cell {
-      box-sizing: border-box;
-      width: 100%;
-      height: 36px;
-      min-height: 36px;
-      padding: 0;
-      border: none;
-      border-radius: 999px;
-      background: transparent;
-      color: var(--md-sys-color-on-surface);
-      font: inherit;
-      font-size: 0.875rem;
-      font-weight: 500;
-      line-height: 36px;
-      cursor: pointer;
-      text-align: center;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      transition: background 0.15s ease, color 0.15s ease;
-    }
-    .year-cell:hover {
-      background: color-mix(in oklch, var(--md-sys-color-on-surface) 8%, transparent);
-    }
-    .year-cell:focus-visible {
-      outline: 2px solid var(--md-sys-color-primary);
-      outline-offset: 2px;
-    }
-    .year-cell.selected {
-      background: var(--md-sys-color-primary);
-      color: var(--md-sys-color-on-primary);
-    }
-    .year-cell.current {
-      box-shadow: inset 0 0 0 1px var(--md-sys-color-primary);
-    }
-    .year-cell.selected.current {
-      box-shadow: none;
-    }
-    .month-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(72px, 1fr));
-      grid-auto-rows: 36px;
-      gap: 16px 8px;
-    }
-    .month-cell {
-      box-sizing: border-box;
-      width: 100%;
-      height: 36px;
-      min-height: 36px;
-      padding: 0;
-      border: none;
-      border-radius: 999px;
-      background: transparent;
-      color: var(--md-sys-color-on-surface);
-      font: inherit;
-      font-size: 0.875rem;
-      font-weight: 500;
-      line-height: 36px;
-      cursor: pointer;
-      text-align: center;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      transition: background 0.15s ease, color 0.15s ease;
-    }
-    .month-cell:hover {
-      background: color-mix(in oklch, var(--md-sys-color-on-surface) 8%, transparent);
-    }
-    .month-cell:focus-visible {
-      outline: 2px solid var(--md-sys-color-primary);
-      outline-offset: 2px;
-    }
-    .month-cell.selected {
-      background: var(--md-sys-color-primary);
-      color: var(--md-sys-color-on-primary);
-    }
-    .month-cell.current {
-      box-shadow: inset 0 0 0 1px var(--md-sys-color-primary);
-    }
-    .month-cell.selected.current {
-      box-shadow: none;
-    }
-
-    .hint {
-      /* 仅供屏幕阅读器：视觉隐藏，但读屏在网格获焦时会念出 */
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      margin: -1px;
-      padding: 0;
-      border: 0;
-      overflow: hidden;
-      clip: rect(0 0 0 0);
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-  `;
+  static styles = calendarStyles;
 
   /** 当前录入使用的历法 */
   @property({ type: String }) calendar: CalendarId = 'gregory';
@@ -594,16 +122,16 @@ export class DateCalendar extends LitElement {
   @state() private animating = false;
   /** 横向拖拽进行中（决定邻月面板降透明度）；纵向手势不置真 */
   @state() private dragging = false;
-  /** 正在跟踪的指针 id，非 null 表示手势进行中 */
-  private swipePointerId: number | null = null;
-  private swipeStartX = 0;
-  private swipeStartY = 0;
-  private swipeStartT = 0;
-  private swipeAxis: SwipeAxis = 'none';
-  /** 滑动视口宽度缓存（px），手势开始时测量 */
-  private swipeWidth = 0;
-  /** 翻页后抑制 click 的截止时间戳（ms）；期间到达的 click 视为翻页误触 */
-  private suppressClickUntil = 0;
+  private readonly swipe = new CalendarSwipe({
+    width: () => this.panelWidthPx(),
+    drag: dx => {
+      this.dragging = dx !== null;
+      if (dx !== null) this.dragX = dx;
+    },
+    canTurn: dir => this.canSwipe(dir),
+    turn: (dir, width) => this.animatePageTurn(dir, width),
+    reset: () => this.springBack(),
+  });
   /** 上次渲染的轨道面板数（1~3），历法边界处可能不足 3 个 */
   private panelCount = 1;
   /** 上次渲染时轨道是否含前月 / 后月（历法枚举边界处可能缺失） */
@@ -973,11 +501,6 @@ export class DateCalendar extends LitElement {
   ): PanelData {
     const calLocale = this.calLocale;
     const cells = monthCalendarDays(this.calendar, yearKey, monthKey, calLocale);
-    const firstDOW = this.resolvedFirstDOW;
-
-    const leading = cells.length ? ((cells[0].greg.getDay() - firstDOW + 7) % 7) : 0;
-    const trailing = (7 - ((leading + cells.length) % 7)) % 7;
-
     // 前导/后置：取相邻月份的真实日格，以灰色显示（而非空白占位）
     const prevDays = prevKeys
       ? monthCalendarDays(this.calendar, prevKeys.yearKey, prevKeys.monthKey, calLocale)
@@ -985,17 +508,7 @@ export class DateCalendar extends LitElement {
     const nextDays = nextKeys
       ? monthCalendarDays(this.calendar, nextKeys.yearKey, nextKeys.monthKey, calLocale)
       : [];
-    const leadingCells = leading ? prevDays.slice(Math.max(0, prevDays.length - leading)) : [];
-    const trailingCells = trailing ? nextDays.slice(0, trailing) : [];
-
-    // 拼成 7 列网格（含相邻月灰色日），再按行切分
-    const flat: ({ cell: CalDayCell; muted: boolean } | null)[] = [
-      ...leadingCells.map((c) => ({ cell: c, muted: true })),
-      ...cells.map((c) => ({ cell: c, muted: false })),
-      ...trailingCells.map((c) => ({ cell: c, muted: true })),
-    ];
-    const rows: ({ cell: CalDayCell; muted: boolean } | null)[][] = [];
-    for (let i = 0; i < flat.length; i += 7) rows.push(flat.slice(i, i + 7));
+    const rows = calendarRows(cells, this.resolvedFirstDOW, prevDays, nextDays);
 
     // 表头跟随焦点日（或选中日）的真实年号（日本和历月中改元时与月首不同）
     const focusKey = isCurrent ? this.effectiveFocusKey(cells) : '';
@@ -1065,67 +578,6 @@ export class DateCalendar extends LitElement {
     return this.viewportWidth();
   }
 
-  private onSwipePointerDown(e: PointerEvent) {
-    // 仅主键 / 单指；多指（缩放）不参与
-    if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    this.swipePointerId = e.pointerId;
-    this.swipeStartX = e.clientX;
-    this.swipeStartY = e.clientY;
-    this.swipeStartT = e.timeStamp;
-    this.swipeAxis = 'none';
-    this.swipeWidth = this.panelWidthPx();
-  }
-
-  private onSwipePointerMove(e: PointerEvent) {
-    if (this.swipePointerId !== e.pointerId) return;
-    const dx = e.clientX - this.swipeStartX;
-    const dy = e.clientY - this.swipeStartY;
-    if (this.swipeAxis === 'none') {
-      this.swipeAxis = resolveSwipeAxis(dx, dy);
-      // 纵向手势交还页面滚动，不拦截
-      if (this.swipeAxis === 'vertical') {
-        this.swipePointerId = null;
-        return;
-      }
-      if (this.swipeAxis === 'none') return;
-      // 横向手势：捕获指针，避免移出视口后丢失 move 事件
-      (e.currentTarget as HTMLElement | null)?.setPointerCapture?.(e.pointerId);
-    }
-    if (this.swipeAxis !== 'horizontal') return;
-    e.preventDefault();
-    this.dragging = true;
-    this.dragX = applySwipeResistance(dx, this.swipeWidth);
-  }
-
-  private onSwipePointerUp(e: PointerEvent) {
-    if (this.swipePointerId !== e.pointerId) return;
-    this.swipePointerId = null;
-    this.dragging = false;
-    if (this.swipeAxis !== 'horizontal') {
-      this.dragX = 0;
-      return;
-    }
-    const dx = e.clientX - this.swipeStartX;
-    const dt = e.timeStamp - this.swipeStartT;
-    const dir = resolveSwipePage(dx, dt);
-    // 历法边界：目标面板未预渲染，无法翻页，直接弹回
-    if (dir === 0 || !this.canSwipe(dir)) {
-      this.springBack();
-      return;
-    }
-    // 仅在极短时间窗内拦截 click：既吞掉翻页尾随的误触，又不会吃掉下一次正常点击
-    this.suppressClickUntil = e.timeStamp + 400;
-    this.animatePageTurn(dir);
-  }
-
-  private onSwipePointerCancel(e: PointerEvent) {
-    if (this.swipePointerId !== e.pointerId) return;
-    this.swipePointerId = null;
-    this.swipeAxis = 'none';
-    this.dragging = false;
-    this.dragX = 0;
-  }
-
   /** 减弱动效时动画时长归零：CSS 过渡被禁用，JS 也不能再空等一个 200ms */
   private get animMs(): number {
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : SWIPE_ANIM_MS;
@@ -1144,8 +596,8 @@ export class DateCalendar extends LitElement {
    * animating 类只控制 CSS transition 的开关，位移始终由 dragX 驱动；
    * 每次改位移后都要等 Lit 完成一次渲染并强制回流，过渡才会真正播放。
    */
-  private async animatePageTurn(dir: -1 | 1) {
-    const w = this.swipeWidth || this.panelWidthPx();
+  private async animatePageTurn(dir: -1 | 1, width: number) {
+    const w = width || this.panelWidthPx();
     // 1) 滑到相邻面板：dir=1（下一月）向左滑一个面板宽
     this.animating = true;
     this.dragX = trackTurnOffset(dir, w);
@@ -1171,24 +623,6 @@ export class DateCalendar extends LitElement {
       this.dragX = 0;
     }, this.animMs);
   }
-
-  /** 翻页后抑制随之而来的 click，避免落到日期格上误选 */
-  private onViewportClickCapture(e: Event) {
-    if (performance.now() > this.suppressClickUntil) return;
-    this.suppressClickUntil = 0;
-    e.stopPropagation();
-    e.preventDefault();
-  }
-
-  /**
-   * 捕获阶段的 click 拦截器（稳定引用，避免每次渲染重建监听器）。
-   * 必须在捕获阶段吞掉：日期格的 click 处理器位于冒泡阶段，
-   * 若只在下方的 .viewport 上冒泡拦截，pickDay 早已执行。
-   */
-  private readonly captureClick = {
-    capture: true,
-    handleEvent: (e: Event) => this.onViewportClickCapture(e),
-  };
 
   // ---- 年份/月份选择视图相关 ----
 
@@ -1512,11 +946,11 @@ export class DateCalendar extends LitElement {
 
         <div
           class="viewport ${this.animating ? 'anim' : ''} ${this.dragging ? 'dragging' : ''}"
-          @pointerdown=${this.onSwipePointerDown}
-          @pointermove=${this.onSwipePointerMove}
-          @pointerup=${this.onSwipePointerUp}
-          @pointercancel=${this.onSwipePointerCancel}
-          @click=${this.captureClick}
+          @pointerdown=${this.swipe.onPointerDown}
+          @pointermove=${this.swipe.onPointerMove}
+          @pointerup=${this.swipe.onPointerUp}
+          @pointercancel=${this.swipe.onPointerCancel}
+          @click=${this.swipe.captureClick}
         >
           <div class="track" style=${trackStyle}>
             ${panels.map((p) => this.renderPanel(p, headers, valDate, now))}
@@ -1530,18 +964,7 @@ export class DateCalendar extends LitElement {
   private buildExpandedMonth(yearKey: string, monthKey: string): PanelData {
     const calLocale = this.calLocale;
     const cells = monthCalendarDays(this.calendar, yearKey, monthKey, calLocale);
-    const firstDOW = this.resolvedFirstDOW;
-    const leading = cells.length ? ((cells[0].greg.getDay() - firstDOW + 7) % 7) : 0;
-    const trailing = (7 - ((leading + cells.length) % 7)) % 7;
-
-    const flat: ({ cell: CalDayCell; muted: boolean } | null)[] = [
-      ...Array.from({ length: leading }, () => null),
-      ...cells.map((c) => ({ cell: c, muted: false })),
-      ...Array.from({ length: trailing }, () => null),
-    ];
-    const rows: ({ cell: CalDayCell; muted: boolean } | null)[][] = [];
-    for (let i = 0; i < flat.length; i += 7) rows.push(flat.slice(i, i + 7));
-
+    const rows = calendarRows(cells, this.resolvedFirstDOW);
     const isCurrent =
       (yearKey === this.viewYearKey && monthKey === this.viewMonthKey) ||
       (this.calendar === 'japanese' &&

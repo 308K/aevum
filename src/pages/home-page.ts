@@ -3,6 +3,9 @@
  */
 import { LitElement, html, css } from 'lit';
 import { customElement, state, query } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
+import { onTick } from '../tick.js';
+import { onSettingsChange } from '../store/settings.js';
 import type { AevumEvent } from '../types.js';
 import { getEvents, onEventsChange, sortedEvents } from '../store/events.js';
 import { getTags, onTagsChange, tagDisplay } from '../store/tags.js';
@@ -114,19 +117,34 @@ export class HomePage extends LitElement {
 
   private unsubEvents?: () => void;
   private unsubLocale?: () => void;
+  private unsubClock?: () => void;
+  private unsubSettings?: () => void;
   private unsubTags?: () => void;
 
   connectedCallback() {
     super.connectedCallback();
-    this.events = getEvents();
-    this.unsubEvents = onEventsChange((list) => (this.events = list));
+    this.setEvents(getEvents());
+    this.unsubEvents = onEventsChange(list => this.setEvents(list));
+    this.unsubSettings = onSettingsChange(() => this.requestUpdate());
     this.unsubLocale = onLocaleChange(() => this.requestUpdate());
     this.unsubTags = onTagsChange(() => this.requestUpdate());
+  }
+
+  private setEvents(list: AevumEvent[]) {
+    this.events = list;
+    this.unsubClock?.();
+    // 循环日期变化时同步调整排序。精确时间可能在日内进入下一周期。
+    const recurring = list.filter(e => e.recurrence && e.recurrence !== 'none');
+    if (recurring.length) {
+      this.unsubClock = onTick(() => this.requestUpdate(), recurring.some(e => e.time) ? 'minute' : 'day');
+    }
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this.unsubEvents?.();
+    this.unsubClock?.();
+    this.unsubSettings?.();
     this.unsubLocale?.();
     this.unsubTags?.();
   }
@@ -147,14 +165,13 @@ export class HomePage extends LitElement {
   }
 
   render() {
-    const all = sortedEvents(this.events);
+    const tags = getTags();
     // 单选筛选：仅保留仍存在于标签库的 id，避免已删标签导致列表意外为空
-    const activeFilter = getTags().some((tg) => tg.id === this.filterId) ? this.filterId : '';
-    const visible =
-      activeFilter === ''
-        ? all
-        : all.filter((e) => e.tags.includes(activeFilter));
-    const hasTags = getTags().length > 0;
+    const activeFilter = tags.some((tg) => tg.id === this.filterId) ? this.filterId : '';
+    const visible = sortedEvents(activeFilter
+      ? this.events.filter(e => e.tags.includes(activeFilter))
+      : this.events);
+    const hasTags = tags.length > 0;
     const filtering = activeFilter !== '';
 
     return html`
@@ -165,7 +182,7 @@ export class HomePage extends LitElement {
               aria-pressed=${filtering ? 'false' : 'true'}
               @click=${this.clearFilter}
             >${t('filterAll')}</button>
-            ${getTags().map(
+            ${tags.map(
               (tg) => html`<button
                 class="fchip ${activeFilter === tg.id ? 'on' : ''}"
                 style="--chip-color: ${tg.color}"
@@ -185,7 +202,7 @@ export class HomePage extends LitElement {
           `
         : html`
             <div class="list" @card-open=${this.onCardOpen}>
-              ${visible.map((ev) => html`<event-card .event=${ev}></event-card>`)}
+              ${repeat(visible, ev => ev.id, ev => html`<event-card .event=${ev}></event-card>`)}
             </div>
           `}
       <event-detail></event-detail>

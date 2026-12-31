@@ -6,7 +6,8 @@
 import { QuantizerCelebi, Score, argbFromRgb, hexFromArgb } from '@material/material-color-utilities';
 import type { AevumEvent, WeekdayDisplay } from '../types.js';
 import { getSettings } from '../store/settings.js';
-import { computeDiff, parseBoundary, effectiveEvent } from './time-calc.js';
+import { occurrenceFor } from '../store/events.js';
+import { computeDiff, parseBoundary } from './time-calc.js';
 import { formatSegments, statusLabel } from './format.js';
 import { formatEventDateTime, weekdaySuffix } from './calendar.js';
 import { resolveEventTags, tagDisplay } from '../store/tags.js';
@@ -308,11 +309,9 @@ export async function drawShareImage(
 
   // —— 状态（还有/已经/就是今天） ——
   const s = getSettings();
-  const eff = effectiveEvent(ev, Date.now(), parseBoundary(s.dayBoundary), {
-    dayOverflow: s.dayOverflow,
-    leapMonthStrategy: s.leapMonthStrategy,
-  });
-  const diff = computeDiff(eff, Date.now(), parseBoundary(s.dayBoundary), eff.granularity);
+  const now = Date.now();
+  const eff = occurrenceFor(ev, now);
+  const diff = computeDiff(eff, now, parseBoundary(s.dayBoundary), eff.granularity);
   const statusY = brandY + 120;
   ctx.font = `500 42px ${FONT}`;
   ctx.fillStyle = diff.status === 'today' ? colors.primary : colors.onSurfaceVariant;

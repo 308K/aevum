@@ -345,6 +345,7 @@ export const enUS: LocaleDict = {
   // Boot skeleton, page titles, storage and color picker
   bootLoading: 'Preparing…',
   bootFailed: 'Aevum failed to start',
+  bootStorageHint: 'Unable to read local events. Saving is paused. Check storage permissions and retry without clearing site data.',
   bootFailedHint: 'The required date component could not load. Check your connection and try again.',
   routeLoading: 'Loading page…',
   routeLoadFailed: 'Page failed to load',

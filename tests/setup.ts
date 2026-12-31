@@ -12,13 +12,12 @@ class MemStorage {
   key(i: number) { return [...this.m.keys()][i] ?? null; }
 }
 
-if (typeof globalThis.localStorage === 'undefined') {
-  Object.defineProperty(globalThis, 'localStorage', {
-    value: new MemStorage(),
-    writable: true,
-    configurable: true,
-  });
-}
+// 始终隔离测试，避免Node启用持久存储时读写开发者的本地数据。
+Object.defineProperty(globalThis, 'localStorage', {
+  value: new MemStorage(),
+  writable: true,
+  configurable: true,
+});
 if (typeof (globalThis as any).navigator === 'undefined') {
   (globalThis as any).navigator = { language: 'zh-CN', userAgent: 'vitest' };
 }

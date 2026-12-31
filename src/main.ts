@@ -2,8 +2,8 @@
  * Aevum 应用入口：全局样式、Material Web 组件注册、设置初始化、PWA Service Worker
  *
  * 性能优化：
- * - Temporal polyfill 按需加载（有原生 Temporal 的浏览器不下载）
- * - 非首屏组件（dialog）延迟到 idle 时注册
+ * - Temporal兼容包按需执行，离线安装时保留预缓存
+ * - 编辑、设置与分享图页按路由加载
  */
 import './styles/global.css';
 
@@ -18,16 +18,20 @@ import { applyTheme } from './theme.js';
 import { initInstall } from './install.js';
 import { initUpdateWatcher } from './update.js';
 import { ensureTemporalReady } from './utils/temporal.js';
+import { getEvents } from './store/events.js';
 import './app.js';
 
 /* 初始化语言与主题，并跟随设置变更 */
 function bootstrapSettings() {
-  const s = getSettings();
+  let s = getSettings();
   applyLocalePref(s.locale);
   applyTheme(s);
   onSettingsChange((next) => {
-    applyLocalePref(next.locale);
-    applyTheme(next);
+    if (s.locale !== next.locale) applyLocalePref(next.locale);
+    if (s.themeMode !== next.themeMode || s.seedColor !== next.seedColor || s.gradientBg !== next.gradientBg) {
+      applyTheme(next);
+    }
+    s = next;
   });
 }
 
@@ -48,15 +52,22 @@ initInstall();
 
 /* 确保 Temporal polyfill 已加载（如需要），完成后才渲染应用；失败显示可恢复错误 */
 function renderApp() {
+  try {
+    getEvents(); // Temporal就绪后才能规范化多段日期
+  } catch (err) {
+    console.error('[Aevum] Event store failed to load:', err);
+    showBootFailure('bootStorageHint');
+    return;
+  }
   document.getElementById('boot-skeleton')?.remove();
   const app = document.createElement('aevum-app');
   document.body.append(app);
 }
 
-function showBootFailure() {
+function showBootFailure(hint: 'bootFailedHint' | 'bootStorageHint' = 'bootFailedHint') {
   if (bootText) bootText.textContent = t('bootFailed');
   if (bootError) {
-    bootError.textContent = t('bootFailedHint');
+    bootError.textContent = t(hint);
     bootError.hidden = false;
   }
   if (bootRetry) {
@@ -68,6 +79,6 @@ function showBootFailure() {
 ensureTemporalReady()
   .then(renderApp)
   .catch((err) => {
-    console.error('[Aevum] Temporal polyfill failed to load:', err);
+    console.error('[Aevum] Startup failed:', err);
     showBootFailure();
   });

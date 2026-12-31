@@ -355,6 +355,7 @@ export const zhCN = {
   // 启动骨架、页面标题、存储与取色器
   bootLoading: '正在准备…',
   bootFailed: '应用启动失败',
+  bootStorageHint: '无法读取本地事件，已暂停写入。请检查浏览器的存储权限后重试，保留现有站点数据。',
   bootFailedHint: '必需的日期组件未能加载，请检查网络连接后重试',
   routeLoading: '正在加载页面…',
   routeLoadFailed: '页面加载失败',

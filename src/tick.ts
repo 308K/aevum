@@ -1,71 +1,71 @@
-/**
- * 全局秒级时钟：对齐到下一秒边界的 setTimeout 循环，
- * 避免 setInterval 漂移与跳秒，JS 线程阻塞后自动重新对齐。
- *
- * - 页面隐藏时暂停，重新可见时补一次刷新（省电、避免后台无谓重渲染）
- * - 订阅可传 serialOf：仅当逻辑日串行变化时才回调（非秒级粒度无需每秒重算）
- */
+/** 全局时钟。无秒级订阅时仅在分钟边界唤醒，所有卡片共享一次逻辑日判断。 */
+import { getSettings } from './store/settings.js';
+import { logicalDaySerial, parseBoundary } from './utils/time-calc.js';
+import { Temporal } from './utils/temporal.js';
+
 type Listener = (now: number) => void;
-type TickOptions = { serialOf?: (now: number) => number };
+type Cadence = 'second' | 'minute' | 'day';
+const listeners = {
+  second: new Set<Listener>(),
+  minute: new Set<Listener>(),
+  day: new Set<Listener>(),
+};
+let timer: ReturnType<typeof setTimeout> | undefined;
+let lastMinute: number | undefined;
+let lastDay: number | undefined;
+let lastZone: string | undefined;
 
-const listeners = new Map<Listener, TickOptions>();
-const serials = new Map<Listener, number>();
-let timer: ReturnType<typeof setTimeout> | null = null;
-let paused = typeof document !== 'undefined' && document.visibilityState === 'hidden';
-
-/** 纯函数：串行变化时是否需要触发回调（首次订阅必定触发） */
 export function shouldTickOnSerial(prev: number | undefined, next: number): boolean {
   return prev === undefined || prev !== next;
 }
 
-function loop() {
-  if (paused) return;
-  const now = Date.now();
-  listeners.forEach((opts, fn) => {
-    if (!opts.serialOf) {
-      fn(now);
-      return;
-    }
-    const next = opts.serialOf(now);
-    if (shouldTickOnSerial(serials.get(fn), next)) {
-      serials.set(fn, next);
-      fn(now);
-    }
-  });
-  // 对齐下一秒边界（+16ms 容差，避免过早触发）
-  const delay = 1000 - (now % 1000) + 16;
-  timer = setTimeout(loop, delay);
+function schedule() {
+  clearTimeout(timer);
+  timer = undefined;
+  if (typeof document !== 'undefined' && document.hidden) return;
+  if (!listeners.second.size && !listeners.minute.size && !listeners.day.size) return;
+  const step = listeners.second.size ? 1000 : 60_000;
+  timer = setTimeout(() => tick(false), step - Date.now() % step + 16);
 }
 
-export function onTick(fn: Listener, options: TickOptions = {}): () => void {
-  listeners.set(fn, options);
-  if (paused) {
-    // 后台订阅也要拿到初值，但不启动定时器
-    fn(Date.now());
-  } else if (!timer) {
-    loop();
-  }
-  return () => {
-    listeners.delete(fn);
-    serials.delete(fn);
-    if (listeners.size === 0 && timer) {
-      clearTimeout(timer);
-      timer = null;
+function tick(resumed: boolean) {
+  const now = Date.now();
+  const minute = Math.floor(now / 60_000);
+  if (resumed || shouldTickOnSerial(lastMinute, minute)) {
+    lastMinute = minute;
+    if (listeners.day.size) {
+      const day = logicalDaySerial(now, parseBoundary(getSettings().dayBoundary));
+      const zone = Temporal.Now.timeZoneId();
+      if (resumed || zone !== lastZone || shouldTickOnSerial(lastDay, day)) {
+        lastDay = day;
+        lastZone = zone;
+        listeners.day.forEach(fn => fn(now));
+      }
     }
+    listeners.minute.forEach(fn => fn(now));
+  }
+  listeners.second.forEach(fn => fn(now));
+  schedule();
+}
+
+/** 初值由组件渲染时读取。增删普通卡片不重启已对齐的定时器。 */
+export function onTick(fn: Listener, cadence: Cadence = 'second'): () => void {
+  const group = listeners[cadence];
+  if (timer === undefined) lastMinute = Math.floor(Date.now() / 60_000);
+  if (cadence === 'day' && !group.size) {
+    lastDay = logicalDaySerial(Date.now(), parseBoundary(getSettings().dayBoundary));
+    lastZone = Temporal.Now.timeZoneId();
+  }
+  group.add(fn);
+  if (timer === undefined || (cadence === 'second' && group.size === 1)) schedule();
+  return () => {
+    if (group.delete(fn) && !group.size) schedule();
   };
 }
 
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') {
-      paused = true;
-      if (timer) {
-        clearTimeout(timer);
-        timer = null;
-      }
-    } else {
-      paused = false;
-      if (listeners.size > 0 && !timer) loop();
-    }
+    if (document.hidden) schedule();
+    else tick(true);
   });
 }

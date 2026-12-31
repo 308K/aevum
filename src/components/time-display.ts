@@ -1,14 +1,13 @@
 /**
  * 多粒度时间展示器：按事件粒度分级刷新
  * - dhms：秒级
- * - 其它粒度：仅跨「逻辑日」（含用户自定义日界限）时重算
+ * - 精确时间按分钟刷新，纯日期按逻辑日刷新
  */
-import { LitElement, html, css } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { LitElement, html, css, type PropertyValues } from 'lit';
+import { customElement, property } from 'lit/decorators.js';
 import type { AevumEvent } from '../types.js';
-import {
-  computeDiff, parseBoundary, effectiveEvent, logicalDaySerial, type DiffResult,
-} from '../utils/time-calc.js';
+import { computeDiff, parseBoundary } from '../utils/time-calc.js';
+import { occurrenceFor } from '../store/events.js';
 import { formatSegments, statusLabel } from '../utils/format.js';
 import { getSettings, onSettingsChange } from '../store/settings.js';
 import { onLocaleChange, t } from '../i18n.js';
@@ -64,52 +63,43 @@ export class TimeDisplay extends LitElement {
 
   @property({ attribute: false }) event!: AevumEvent;
 
-  @state() private diff: DiffResult | null = null;
-
   private unsubTick?: () => void;
-  private unsubDay?: () => void;
   private unsubSettings?: () => void;
   private unsubLocale?: () => void;
 
   connectedCallback() {
     super.connectedCallback();
-    const refresh = () => this.refresh();
-    const serialOf = (now: number) => logicalDaySerial(now, parseBoundary(getSettings().dayBoundary));
-    // 只有秒级粒度订阅秒级时钟；其它粒度由跨日信号驱动，避免每秒重算
-    this.unsubTick = onTick(() => {
-      if (this.event?.granularity === 'dhms') this.refresh();
-    });
-    this.unsubDay = onTick(() => {
-      if (this.event?.granularity !== 'dhms') this.refresh();
-    }, { serialOf });
-    this.unsubSettings = onSettingsChange(refresh);
-    this.unsubLocale = onLocaleChange(refresh);
-    this.refresh();
+    this.unsubSettings = onSettingsChange(() => this.requestUpdate());
+    this.unsubLocale = onLocaleChange(() => this.requestUpdate());
+    if (this.hasUpdated) {
+      this.bindClock();
+      this.requestUpdate();
+    }
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this.unsubTick?.();
-    this.unsubDay?.();
     this.unsubSettings?.();
     this.unsubLocale?.();
   }
 
-  private refresh() {
+  protected willUpdate(changed: PropertyValues) {
+    if (changed.has('event') && this.isConnected) this.bindClock();
+  }
+
+  private bindClock() {
+    this.unsubTick?.();
     if (!this.event) return;
-    const s = getSettings();
-    const boundary = parseBoundary(s.dayBoundary);
-    // 循环事件：将日期滚动到下一次发生，再计算差值
-    const eff = effectiveEvent(this.event, Date.now(), boundary, {
-      dayOverflow: s.dayOverflow,
-      leapMonthStrategy: s.leapMonthStrategy,
-    });
-    this.diff = computeDiff(eff, Date.now(), boundary, eff.granularity);
+    const cadence = this.event.granularity === 'dhms' ? 'second' : this.event.time ? 'minute' : 'day';
+    this.unsubTick = onTick(() => this.requestUpdate(), cadence);
   }
 
   render() {
-    if (!this.diff) return html``;
-    const diff = this.diff;
+    if (!this.event) return null;
+    const now = Date.now();
+    const eff = occurrenceFor(this.event, now);
+    const diff = computeDiff(eff, now, parseBoundary(getSettings().dayBoundary), eff.granularity);
     const segs = formatSegments(diff);
     const statusClass = diff.status === 'today' ? 'status today' : 'status';
     const segClass = diff.status === 'past' ? 'seg past' : 'seg';
