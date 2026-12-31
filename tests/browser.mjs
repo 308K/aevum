@@ -51,11 +51,17 @@ try {
     });
     assert.deepEqual(await display.locator('.value').allInnerTexts(), ['0', '12', '0', '0']);
 
-    // 首次安装后离线重启，再首次打开编辑页，覆盖兼容包和路由分块。
+    // 首次安装时激活不代表接管当前页面。先在线导航一次，确认已由SW控制。
     await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated');
+    const controlled = await page.goto(url + '/index.html');
+    assert.ok(controlled?.fromServiceWorker(), 'Expected a controlled navigation before going offline');
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await cards.nth(2).waitFor();
+
+    // 断网后验证导航响应来源，再首次打开编辑页，覆盖兼容包和路由分块。
     await context.setOffline(true);
-    await page.reload();
-    assert.ok(await page.evaluate(() => !!navigator.serviceWorker.controller));
+    const offline = await page.goto(url + '/');
+    assert.ok(offline?.ok() && offline.fromServiceWorker(), 'Expected offline navigation from the service worker');
     await cards.nth(2).waitFor();
     await page.locator('md-fab').click();
     await page.locator('.date-field').click();
@@ -77,7 +83,7 @@ try {
     assert.equal(await focus.count(), 1);
     // 即使存档整体损坏，也不能在空首页上继续写入、覆盖原文。
     await page.evaluate(() => localStorage.setItem('aevum.events.v1', '[{'));
-    await page.reload();
+    await page.goto(url + '/index.html');
     await page.locator('#boot-skeleton-retry').waitFor();
     assert.equal(await page.locator('home-page').count(), 0);
     assert.equal(await page.evaluate(() => localStorage.getItem('aevum.events.v1')), '[{');
