@@ -94,6 +94,9 @@ export interface AevumEvent {
 /** 主题模式 */
 export type ThemeMode = 'system' | 'light' | 'dark';
 
+/** 动态配色风格（Material 3 DynamicScheme 变体） */
+export type ColorSchemeStyle = 'tonalSpot' | 'vibrant' | 'expressive';
+
 /** 自定义主题色（用户保存的种子色库，可添加/删除/重命名） */
 export interface CustomTheme {
   id: string;
@@ -133,6 +136,8 @@ export type LeapMonthStrategy = 'nonLeap' | 'strictLeap' | 'both';
 export interface AevumSettings {
   locale: LocalePref;
   themeMode: ThemeMode;
+  /** 动态配色风格（标准 / 鲜明 / 表现力） */
+  colorScheme: ColorSchemeStyle;
   /** 当前生效的主题种子颜色 hex */
   seedColor: string;
   /** 用户保存的自定义主题色列表（可添加/删除/重命名） */
@@ -158,6 +163,7 @@ export interface AevumSettings {
 export const DEFAULT_SETTINGS: AevumSettings = {
   locale: 'system',
   themeMode: 'system',
+  colorScheme: 'tonalSpot',
   seedColor: '#6750A4',
   customThemes: [],
   gradientBg: false,

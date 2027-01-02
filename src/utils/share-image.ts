@@ -173,7 +173,7 @@ function drawCover(
 }
 
 function resolveScheme(themeColor: string, dark: boolean): SchemeColors {
-  const m = getSchemeColors(themeColor, dark);
+  const m = getSchemeColors(themeColor, dark, getSettings().colorScheme);
   // 注意：getSchemeColors 的键是 kebab-case（如 'primary-container'），此处须按 kebab 读取，
   // 否则会命中硬编码兜底值，导致背景等不随主题色变化。
   return {
@@ -282,11 +282,13 @@ export async function drawShareImage(
   ctx.fill();
   ctx.restore();
 
-  // 卡片描边
-  roundRect(ctx, cardX, cardY, cardW, cardH, 56);
-  ctx.strokeStyle = colors.outlineVariant;
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  // 仅半透明/磨砂卡片保留极细半透明轮廓以在照片背景上界定边缘；不透明卡片保持无描边色调风格
+  if (options.cardStyle !== 'opaque') {
+    roundRect(ctx, cardX, cardY, cardW, cardH, 56);
+    ctx.strokeStyle = withAlpha(colors.outlineVariant, 0.45);
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
 
   const cx = W / 2;
   ctx.textAlign = 'center';
@@ -395,26 +397,37 @@ export async function drawShareImage(
   ctx.fillStyle = colors.onSurfaceVariant;
   ctx.fillText(ellipsize(ctx, dateText, maxNameW), cx, dateY);
 
-  // —— 标签胶囊 ——
+  // —— 标签胶囊（带彩色圆点，与应用内 event-tags 一致） ——
   const tagDefs = resolveEventTags(ev);
   if (tagDefs.length > 0) {
     const tagY = dateY + 80;
     ctx.font = `500 32px ${FONT}`;
-    const tagPads = 28;
+    const tagPadLeft = 24;
+    const tagPadRight = 28;
+    const dotRadius = 7;
+    const dotGap = 14;
     const tagH = 60;
     const tagGap = 20;
-    const tagWidths = tagDefs.map((tag) => ctx.measureText(tagDisplay(tag)).width + tagPads * 2);
+    const tagWidths = tagDefs.map(
+      (tag) => tagPadLeft + dotRadius * 2 + dotGap + ctx.measureText(tagDisplay(tag)).width + tagPadRight
+    );
     const totalW = tagWidths.reduce((a, b) => a + b, 0) + tagGap * (tagDefs.length - 1);
     let tx = cx - totalW / 2;
     tagDefs.forEach((tag, i) => {
-      roundRect(ctx, tx, tagY - tagH + 18, tagWidths[i], tagH, tagH / 2);
+      const boxTop = tagY - tagH + 18;
+      roundRect(ctx, tx, boxTop, tagWidths[i], tagH, tagH / 2);
       ctx.fillStyle = colors.surfaceContainer;
       ctx.fill();
       ctx.fillStyle = withAlpha(tag.color, 0.16);
       ctx.fill();
+      // 彩色指示圆点
+      ctx.beginPath();
+      ctx.arc(tx + tagPadLeft + dotRadius, boxTop + tagH / 2, dotRadius, 0, Math.PI * 2);
+      ctx.fillStyle = tag.color;
+      ctx.fill();
       ctx.fillStyle = colors.onSurface;
       ctx.textAlign = 'left';
-      ctx.fillText(tagDisplay(tag), tx + tagPads, tagY);
+      ctx.fillText(tagDisplay(tag), tx + tagPadLeft + dotRadius * 2 + dotGap, tagY);
       tx += tagWidths[i] + tagGap;
     });
     ctx.textAlign = 'center';

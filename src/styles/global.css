@@ -6,12 +6,13 @@
   --md-ref-typeface-brand: var(--md-ref-typeface-plain);
   --app-max-width: 720px;
   --app-fab-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
-  /* Material 3 Shape Scale 令牌 */
+  /* Material 3 Expressive Shape Scale 令牌 */
   --md-sys-shape-corner-none: 0px;
   --md-sys-shape-corner-extra-small: 4px;
   --md-sys-shape-corner-small: 8px;
   --md-sys-shape-corner-medium: 12px;
   --md-sys-shape-corner-large: 16px;
+  --md-sys-shape-corner-large-increased: 20px;
   --md-sys-shape-corner-extra-large: 28px;
   --md-sys-shape-corner-full: 9999px;
   --md-outlined-select-text-field-container-shape: var(--md-sys-shape-corner-medium);
@@ -69,6 +70,7 @@ aevum-app {
 
 /* Material Web 组件字体继承 */
 md-filled-button,
+md-filled-tonal-button,
 md-outlined-button,
 md-text-button,
 md-outlined-text-field,
@@ -101,11 +103,33 @@ md-filter-chip {
   }
 }
 
-/* Material 3 Shared X-Axis 页面转场（配合 Navigation API 与 View Transitions API） */
+/* Material 3 Expressive 弹簧动效令牌与 Shared X-Axis 页面转场 */
 :root {
   --m3-easing-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
   --m3-easing-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
+  /* 弹簧回退曲线（不支持 CSS linear() 的环境） */
+  --m3-spring-fast-spatial: cubic-bezier(0.2, 0.9, 0.25, 1.05);
+  --m3-spring-default-spatial: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --m3-spring-fast-effects: cubic-bezier(0.31, 0.94, 0.34, 1);
+  --m3-duration-fast-spatial: 320ms;
+  --m3-duration-default-spatial: 420ms;
+  --m3-duration-fast-effects: 150ms;
   --m3-axis-shift: 30px;
+}
+
+@supports (animation-timing-function: linear(0, 1)) {
+  :root {
+    /* M3 Expressive Fast Spatial (damping ≈ 0.82, stiffness ≈ 1400)：轻快回弹，用于圆角形变与按压反馈 */
+    --m3-spring-fast-spatial: linear(
+      0, 0.125 4%, 0.42 10%, 0.72 17%, 0.92 25%, 1.025 34%,
+      1.045 42%, 1.028 52%, 1.008 64%, 0.998 78%, 1
+    );
+    /* M3 Expressive Default Spatial (damping ≈ 0.85, stiffness ≈ 700)：用于页面/浮层位移动效 */
+    --m3-spring-default-spatial: linear(
+      0, 0.09 5%, 0.34 12%, 0.65 20%, 0.88 29%, 0.995 38%,
+      1.03 48%, 1.02 60%, 1.005 74%, 0.999 88%, 1
+    );
+  }
 }
 
 ::view-transition-group(app-topbar) {

@@ -62,7 +62,9 @@ export class TimeDisplay extends LitElement {
     }
     :host(:not([large])) .seg:only-child .value {
       font-size: clamp(2rem, 6cqi, 2.5rem);
-      font-weight: 500;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1;
     }
     :host(:not([large])) .seg:only-child .unit {
       font-size: 0.9375rem;
@@ -70,6 +72,9 @@ export class TimeDisplay extends LitElement {
     }
     :host([large]) .seg .value {
       font-size: clamp(2.4rem, 9vw, 3.6rem);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.05;
     }
     :host([large]) .seg .unit {
       font-size: 1rem;

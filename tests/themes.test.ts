@@ -9,6 +9,8 @@ import {
   applyCustomTheme,
   getCustomThemes,
 } from '../src/store/themes.js';
+import { sanitizeSettings } from '../src/utils/schema.js';
+import { getSchemeColors } from '../src/theme.js';
 
 beforeEach(() => {
   localStorage.clear();
@@ -112,5 +114,29 @@ describe('自定义主题色：增 / 删 / 改 / 去重', () => {
     removeCustomTheme(a.id);
     expect(getCustomThemes().length).toBe(0);
     expect(getSettings().seedColor.toLowerCase()).toBe(DEFAULT_SETTINGS.seedColor.toLowerCase());
+  });
+});
+
+describe('Material 3 DynamicScheme 配色系统', () => {
+  it('暗色模式下 surface 与 surface-container-low 保持阶梯区分并输出 fixed 令牌', () => {
+    const dark = getSchemeColors('#6750A4', true, 'tonalSpot');
+    expect(dark.surface).toBeTruthy();
+    expect(dark['surface-container-low']).toBeTruthy();
+    expect(dark.surface).not.toBe(dark['surface-container-low']);
+    expect(dark['primary-fixed']).toMatch(/^#[0-9a-f]{6}$/i);
+  });
+
+  it('tonalSpot / vibrant / expressive 生成各自不同的色板', () => {
+    const tonal = getSchemeColors('#6750A4', false, 'tonalSpot');
+    const vibrant = getSchemeColors('#6750A4', false, 'vibrant');
+    const expressive = getSchemeColors('#6750A4', false, 'expressive');
+    expect(tonal['secondary-container']).not.toBe(vibrant['secondary-container']);
+    expect(tonal.primary).not.toBe(expressive.primary);
+  });
+
+  it('schema 白名单校验 colorScheme 并在非法值时回退默认', () => {
+    expect(sanitizeSettings({ colorScheme: 'vibrant' }).colorScheme).toBe('vibrant');
+    expect(sanitizeSettings({ colorScheme: 'expressive' }).colorScheme).toBe('expressive');
+    expect(sanitizeSettings({ colorScheme: 'invalid' }).colorScheme).toBe('tonalSpot');
   });
 });

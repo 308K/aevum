@@ -3,6 +3,7 @@
  * 所有改动即时生效并持久化
  */
 import { LitElement, html, css } from 'lit';
+import { choiceStyles } from '../styles/choices.js';
 import { sectionStyles } from '../styles/sections.js';
 import { customElement, state, query } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -11,7 +12,7 @@ import '@material/web/select/select-option.js';
 import '@material/web/switch/switch.js';
 import '@material/web/textfield/outlined-text-field.js';
 import '@material/web/divider/divider.js';
-import '@material/web/button/outlined-button.js';
+import '@material/web/button/filled-tonal-button.js';
 import '@material/web/button/text-button.js';
 import '@material/web/button/filled-button.js';
 import '@material/web/dialog/dialog.js';
@@ -23,6 +24,7 @@ import { DEFAULT_SETTINGS } from '../types.js';
 import type {
   AevumSettings,
   CalendarId,
+  ColorSchemeStyle,
   Granularity,
   LocalePref,
   DayOverflow,
@@ -131,6 +133,14 @@ export class SettingsPage extends LitElement {
       text-autospace: normal;
     }
     ${sectionStyles}
+    ${choiceStyles}
+    .seg {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 3px;
+      justify-content: flex-end;
+      --choice-background: var(--md-sys-color-surface-container-low);
+    }
     .item .label {
       display: flex;
       align-items: center;
@@ -158,10 +168,13 @@ export class SettingsPage extends LitElement {
       width: 100%;
     }
     @media (max-width: 560px) {
-      .item:has(> .control, > .swatches, > .tag-create, > .theme-create) {
+      .item:has(> .control, > .swatches, > .seg, > .tag-create, > .theme-create) {
         flex-direction: column;
         align-items: stretch;
         gap: 12px;
+      }
+      .seg {
+        justify-content: flex-start;
       }
       .control {
         min-width: 0;
@@ -195,7 +208,7 @@ export class SettingsPage extends LitElement {
       justify-items: end;
       flex: none;
     }
-    .update-btn-wrap > md-outlined-button {
+    .update-btn-wrap > md-filled-tonal-button {
       grid-area: btn;
     }
     /* 撑位按钮只参与宽度计算，不可见也不可聚焦 */
@@ -219,7 +232,7 @@ export class SettingsPage extends LitElement {
         width: 100%;
         flex-wrap: wrap;
       }
-      .item.item-data .data-actions md-outlined-button {
+      .item.item-data .data-actions md-filled-tonal-button {
         flex: 1 1 auto;
       }
       /* 窄屏：检查更新按钮移到文字下方整行，避免与说明文字互相挤压 */
@@ -231,7 +244,7 @@ export class SettingsPage extends LitElement {
       .item.item-update .update-btn-wrap {
         justify-items: stretch;
       }
-      .item.item-update .update-btn-wrap > md-outlined-button {
+      .item.item-update .update-btn-wrap > md-filled-tonal-button {
         width: 100%;
       }
     }
@@ -295,7 +308,7 @@ export class SettingsPage extends LitElement {
       flex: 1;
     }
     .theme-create > .color-dot,
-    .theme-create > md-outlined-button {
+    .theme-create > md-filled-tonal-button {
       margin-top: 8px;
     }
     @media (max-width: 560px) {
@@ -307,7 +320,7 @@ export class SettingsPage extends LitElement {
         min-height: auto;
       }
       .theme-create > .color-dot,
-      .theme-create > md-outlined-button,
+      .theme-create > md-filled-tonal-button,
       .theme-row > .color-dot,
       .theme-row > md-icon-button,
       .theme-row > .active-badge {
@@ -322,8 +335,8 @@ export class SettingsPage extends LitElement {
       .tag-create .tag-name {
         flex: 1 1 60%;
       }
-      .theme-create md-outlined-button,
-      .tag-create md-outlined-button {
+      .theme-create md-filled-tonal-button,
+      .tag-create md-filled-tonal-button {
         margin-left: auto;
       }
       .theme-row {
@@ -599,15 +612,21 @@ export class SettingsPage extends LitElement {
         <div class="card">
           <div class="item">
             <div class="label">${t('settingsLanguage')}</div>
-            <div class="control">
-              <md-outlined-select
-                .value=${s.locale}
-                @change=${(e: Event) => this.set('locale', (e.target as MdOutlinedSelect).value as LocalePref)}
-              >
-                <md-select-option value="system"><div slot="headline">${t('langSystem')}</div></md-select-option>
-                <md-select-option value="zh-CN"><div slot="headline">${t('langZhCN')}</div></md-select-option>
-                <md-select-option value="en-US"><div slot="headline">${t('langEnUS')}</div></md-select-option>
-              </md-outlined-select>
+            <div class="seg connected" role="group" aria-label=${t('settingsLanguage')}>
+              ${(
+                [
+                  ['system', 'langSystem'],
+                  ['zh-CN', 'langZhCN'],
+                  ['en-US', 'langEnUS'],
+                ] as [LocalePref, 'langSystem' | 'langZhCN' | 'langEnUS'][]
+              ).map(
+                ([val, key]) => html`<button
+                  type="button"
+                  class="choice"
+                  aria-pressed=${s.locale === val}
+                  @click=${() => this.set('locale', val)}
+                ><md-ripple></md-ripple>${t(key)}</button>`
+              )}
             </div>
           </div>
           <div class="item">
@@ -616,9 +635,9 @@ export class SettingsPage extends LitElement {
               <div class="hint">${t('installHint')}</div>
             </div>
             ${this.installAvailable
-              ? html`<md-outlined-button @click=${this.onInstallClick}>
+              ? html`<md-filled-tonal-button @click=${this.onInstallClick}>
                   <span class="btn-icon" slot="icon">${icon('download', 18)}</span>${t('installNow')}
-                </md-outlined-button>`
+                </md-filled-tonal-button>`
               : html`<md-icon-button
                   @click=${this.onInstallClick}
                   aria-label=${t('installToHome')}
@@ -649,24 +668,24 @@ export class SettingsPage extends LitElement {
               <!--
                 宽度撑位：渲染两种状态中文案里较长的那个，使按钮在「检查更新」↔「正在检查更新…」
                 之间切换时宽度恒定，避免左侧文字被挤窄后重排跳动。
-                用同一个 md-outlined-button 撑位，padding / gap / font 与真实按钮天然一致，
+                用同一个 md-filled-tonal-button 撑位，padding / gap / font 与真实按钮天然一致，
                 不必硬编码像素；aria-hidden + visibility:hidden 使其退出无障碍树与 Tab 序。
               -->
-              <md-outlined-button
+              <md-filled-tonal-button
                 class="btn-sizer"
                 aria-hidden="true"
                 tabindex="-1"
                 ?disabled=${true}
               >
                 <span class="btn-icon" slot="icon">${icon('refresh', 18)}</span>${this.updateBtnLongLabel}
-              </md-outlined-button>
-              <md-outlined-button
+              </md-filled-tonal-button>
+              <md-filled-tonal-button
                 ?disabled=${this.updateStatus === 'checking' || this.updateStatus === 'applying'}
                 @click=${this.onCheckUpdate}
               >
                 <span class="btn-icon" slot="icon">${icon('refresh', 18)}</span>
                 ${this.updateStatus === 'checking' ? t('updateStatusChecking') : t('settingsCheckUpdate')}
-              </md-outlined-button>
+              </md-filled-tonal-button>
             </div>
           </div>
         </div>
@@ -677,15 +696,40 @@ export class SettingsPage extends LitElement {
         <div class="card">
           <div class="item">
             <div class="label">${t('settingsThemeMode')}</div>
-            <div class="control">
-              <md-outlined-select
-                .value=${s.themeMode}
-                @change=${(e: Event) => this.set('themeMode', (e.target as MdOutlinedSelect).value as ThemeMode)}
-              >
-                <md-select-option value="system"><div slot="headline">${t('themeSystem')}</div></md-select-option>
-                <md-select-option value="light"><div slot="headline">${t('themeLight')}</div></md-select-option>
-                <md-select-option value="dark"><div slot="headline">${t('themeDark')}</div></md-select-option>
-              </md-outlined-select>
+            <div class="seg connected" role="group" aria-label=${t('settingsThemeMode')}>
+              ${(
+                [
+                  ['system', 'themeSystem', 'autoMode'],
+                  ['light', 'themeLight', 'lightMode'],
+                  ['dark', 'themeDark', 'darkMode'],
+                ] as [ThemeMode, 'themeSystem' | 'themeLight' | 'themeDark', 'autoMode' | 'lightMode' | 'darkMode'][]
+              ).map(
+                ([val, key, ic]) => html`<button
+                  type="button"
+                  class="choice"
+                  aria-pressed=${s.themeMode === val}
+                  @click=${() => this.set('themeMode', val)}
+                ><md-ripple></md-ripple>${icon(ic, 18)}${t(key)}</button>`
+              )}
+            </div>
+          </div>
+          <div class="item">
+            <div class="label">${t('settingsColorScheme')}</div>
+            <div class="seg connected" role="group" aria-label=${t('settingsColorScheme')}>
+              ${(
+                [
+                  ['tonalSpot', 'colorSchemeTonalSpot'],
+                  ['vibrant', 'colorSchemeVibrant'],
+                  ['expressive', 'colorSchemeExpressive'],
+                ] as [ColorSchemeStyle, 'colorSchemeTonalSpot' | 'colorSchemeVibrant' | 'colorSchemeExpressive'][]
+              ).map(
+                ([val, key]) => html`<button
+                  type="button"
+                  class="choice"
+                  aria-pressed=${(s.colorScheme ?? 'tonalSpot') === val}
+                  @click=${() => this.set('colorScheme', val)}
+                ><md-ripple></md-ripple>${t(key)}</button>`
+              )}
             </div>
           </div>
           <div class="item">
@@ -788,9 +832,9 @@ export class SettingsPage extends LitElement {
                   }
                 }}
               ></md-outlined-text-field>
-              <md-outlined-button @click=${this.addCustomTheme}>
+              <md-filled-tonal-button @click=${this.addCustomTheme}>
                 <span class="btn-icon" slot="icon">${icon('add', 18)}</span>${t('settingsAddTheme')}
-              </md-outlined-button>
+              </md-filled-tonal-button>
             </div>
           </div>
         </div>
@@ -865,17 +909,15 @@ export class SettingsPage extends LitElement {
               <div class="label">${t('settingsWeekdayDisplay')}</div>
               <div class="hint">${t('settingsWeekdayDisplayHint')}</div>
             </div>
-            <div class="control">
-              <md-outlined-select
-                .value=${s.weekdayDisplay}
-                @change=${(e: Event) => this.set('weekdayDisplay', (e.target as MdOutlinedSelect).value as WeekdayDisplay)}
-              >
-                ${(['off', 'short', 'long'] as WeekdayDisplay[]).map(
-                  (w) => html`<md-select-option value=${w}>
-                    <div slot="headline">${t(WEEKDAY_I18N_KEYS[w])}</div>
-                  </md-select-option>`
-                )}
-              </md-outlined-select>
+            <div class="seg connected" role="group" aria-label=${t('settingsWeekdayDisplay')}>
+              ${(['off', 'short', 'long'] as WeekdayDisplay[]).map(
+                (w) => html`<button
+                  type="button"
+                  class="choice"
+                  aria-pressed=${s.weekdayDisplay === w}
+                  @click=${() => this.set('weekdayDisplay', w)}
+                ><md-ripple></md-ripple>${t(WEEKDAY_I18N_KEYS[w])}</button>`
+              )}
             </div>
           </div>
         </div>
@@ -888,6 +930,7 @@ export class SettingsPage extends LitElement {
             <div>
               <div class="label">${t('settingsDayOverflow')}</div>
               <div class="hint">${t('settingsDayOverflowHint')}</div>
+              <div class="hint">${t(DAY_OVERFLOW_DESC_KEYS[s.dayOverflow])}</div>
             </div>
             <div class="control">
               <md-outlined-select
@@ -903,14 +946,10 @@ export class SettingsPage extends LitElement {
             </div>
           </div>
           <div class="item">
-            <div class="label" style="font-size: 0.82rem; color: var(--md-sys-color-on-surface-variant);">
-              ${t(DAY_OVERFLOW_DESC_KEYS[s.dayOverflow])}
-            </div>
-          </div>
-          <div class="item">
             <div>
               <div class="label">${t('settingsLeapMonthStrategy')}</div>
               <div class="hint">${t('settingsLeapMonthStrategyHint')}</div>
+              <div class="hint">${t(LEAP_MONTH_DESC_KEYS[s.leapMonthStrategy])}</div>
             </div>
             <div class="control">
               <md-outlined-select
@@ -923,11 +962,6 @@ export class SettingsPage extends LitElement {
                   </md-select-option>`
                 )}
               </md-outlined-select>
-            </div>
-          </div>
-          <div class="item">
-            <div class="label" style="font-size: 0.82rem; color: var(--md-sys-color-on-surface-variant);">
-              ${t(LEAP_MONTH_DESC_KEYS[s.leapMonthStrategy])}
             </div>
           </div>
         </div>
@@ -972,9 +1006,9 @@ export class SettingsPage extends LitElement {
                   }
                 }}
               ></md-outlined-text-field>
-              <md-outlined-button @click=${this.createTag}>
+              <md-filled-tonal-button @click=${this.createTag}>
                 <span class="btn-icon" slot="icon">${icon('add', 18)}</span>${t('settingsAddTag')}
-              </md-outlined-button>
+              </md-filled-tonal-button>
             </div>
           </div>
         </div>
@@ -989,12 +1023,12 @@ export class SettingsPage extends LitElement {
               <div class="hint">${t('dataHint')}</div>
             </div>
             <div class="data-actions">
-              <md-outlined-button @click=${this.onExport}>
+              <md-filled-tonal-button @click=${this.onExport}>
                 <span class="btn-icon" slot="icon">${icon('download', 18)}</span>${t('dataExport')}
-              </md-outlined-button>
-              <md-outlined-button @click=${this.triggerImport}>
+              </md-filled-tonal-button>
+              <md-filled-tonal-button @click=${this.triggerImport}>
                 <span class="btn-icon" slot="icon">${icon('upload', 18)}</span>${t('dataImport')}
-              </md-outlined-button>
+              </md-filled-tonal-button>
               <input id="importFile" class="hidden-input" type="file" accept="application/json,.json" @change=${this.onImportFile} />
             </div>
           </div>

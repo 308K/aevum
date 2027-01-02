@@ -6,7 +6,8 @@
  */
 import { LitElement, html, css } from 'lit';
 import { choiceStyles } from '../styles/choices.js';
-import '@material/web/button/outlined-button.js';
+import { sectionStyles } from '../styles/sections.js';
+import '@material/web/button/filled-tonal-button.js';
 import { keyed } from 'lit/directives/keyed.js';
 import { customElement, query, state } from 'lit/decorators.js';
 import '@material/web/button/filled-button.js';
@@ -15,6 +16,7 @@ import '@material/web/textfield/outlined-text-field.js';
 import '@material/web/select/outlined-select.js';
 import '@material/web/select/select-option.js';
 import '@material/web/switch/switch.js';
+import '@material/web/ripple/ripple.js';
 import { CALENDAR_IDS, formatEventDate, formatEventHeadlineDate } from '../utils/calendar.js';
 import { Temporal } from '../utils/temporal.js';
 import type { CalendarId, DateRange, Granularity, Recurrence } from '../types.js';
@@ -84,29 +86,32 @@ export class EditPage extends LitElement {
       display: block;
       text-autospace: normal;
     }
+    ${sectionStyles}
     form {
       display: flex;
       flex-direction: column;
-      gap: 20px;
+      gap: 4px;
     }
     md-outlined-text-field,
     md-outlined-select {
       width: 100%;
+    }
+    .field-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
     }
     .switch-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 16px 18px;
-      border-radius: var(--md-sys-shape-corner-extra-large);
-      background: var(--md-sys-color-surface-container-high);
     }
     .switch-row md-switch {
       flex: none;
     }
     .switch-row .label {
-      font-size: 0.95rem;
+      font-size: 1rem;
       color: var(--md-sys-color-on-surface);
     }
     .switch-row .hint {
@@ -115,29 +120,11 @@ export class EditPage extends LitElement {
       color: var(--md-sys-color-on-surface-variant);
       margin-top: 2px;
     }
-    .time-input {
-      display: block;
-      width: 100%;
-      min-width: 0;
-      padding: 14px 16px;
-      border-radius: var(--md-sys-shape-corner-medium);
-      border: 1px solid var(--md-sys-color-outline);
-      background: transparent;
-      color: var(--md-sys-color-on-surface);
-      font: inherit;
-      font-size: 1rem;
-      outline: none;
-      box-sizing: border-box;
-    }
-    .time-input:focus {
-      border-color: var(--md-sys-color-primary);
-      box-shadow: inset 0 0 0 1px var(--md-sys-color-primary);
-    }
-    .section-label {
-      font-size: 0.9rem;
-      font-weight: 600;
-      color: var(--md-sys-color-primary);
-      margin-bottom: -10px;
+    .field-heading {
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--md-sys-color-on-surface-variant);
+      margin-bottom: 10px;
     }
     .date-field {
       position: relative;
@@ -168,7 +155,7 @@ export class EditPage extends LitElement {
       top: -8px;
       left: 12px;
       padding: 0 4px;
-      background: var(--md-sys-color-surface);
+      background: var(--md-sys-color-surface-container-high);
       color: var(--md-sys-color-on-surface-variant);
       font-size: 0.75rem;
       line-height: 16px;
@@ -246,6 +233,7 @@ export class EditPage extends LitElement {
       --md-text-button-label-text-color: var(--md-sys-color-primary);
     }
     .date-picker-icon-btn {
+      position: relative;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -258,10 +246,9 @@ export class EditPage extends LitElement {
       background: transparent;
       color: var(--md-sys-color-on-surface-variant);
       cursor: pointer;
-      transition: background 0.15s ease;
-    }
-    .date-picker-icon-btn:hover {
-      background: color-mix(in oklch, var(--md-sys-color-on-surface-variant) 8%, transparent);
+      overflow: hidden;
+      --md-ripple-hover-color: currentColor;
+      --md-ripple-pressed-color: currentColor;
     }
     .date-picker-icon-btn:focus-visible {
       outline: 2px solid var(--md-sys-color-primary);
@@ -357,6 +344,7 @@ export class EditPage extends LitElement {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
+      --choice-background: var(--md-sys-color-surface-container-low);
     }
     ${choiceStyles}
     .tag-toggle {
@@ -368,32 +356,56 @@ export class EditPage extends LitElement {
       grid-template-columns: minmax(0, 1fr) auto;
       gap: 10px;
       align-items: center;
+      margin-top: 12px;
     }
     .add-tag-btn {
       position: relative;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 44px;
-      height: 44px;
+      width: 48px;
+      height: 48px;
       border: none;
       border-radius: var(--md-sys-shape-corner-large);
       cursor: pointer;
       color: var(--md-sys-color-on-primary);
       background: var(--md-sys-color-primary);
+      overflow: hidden;
       --md-ripple-hover-color: currentColor;
       --md-ripple-pressed-color: currentColor;
     }
-    .actions {
-      display: flex;
-      justify-content: flex-end;
-      gap: 8px;
-      margin-top: 8px;
+    .add-tag-btn:focus-visible {
+      outline: 2px solid var(--md-sys-color-primary);
+      outline-offset: 2px;
     }
-    .error {
-      color: var(--md-sys-color-error);
-      font-size: 0.78rem;
-      margin-top: -14px;
+    @media (prefers-reduced-motion: no-preference) {
+      .add-tag-btn {
+        transition: border-radius var(--m3-duration-fast-spatial, 320ms) var(--m3-spring-fast-spatial, var(--m3-easing-enter));
+      }
+      .add-tag-btn:active {
+        border-radius: var(--md-sys-shape-corner-medium);
+      }
+    }
+    .actions-bar {
+      position: sticky;
+      bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+      z-index: 5;
+      display: flex;
+      justify-content: center;
+      margin-top: 16px;
+      pointer-events: none;
+    }
+    .actions-pill {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: var(--md-sys-shape-corner-full);
+      background: color-mix(in oklch, var(--md-sys-color-surface-container-highest) 92%, transparent);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 4px 16px color-mix(in oklch, var(--md-sys-color-shadow) 18%, transparent);
     }
     .bg-row {
       display: flex;
@@ -413,37 +425,49 @@ export class EditPage extends LitElement {
       align-items: center;
       justify-content: center;
       color: var(--md-sys-color-on-surface-variant);
-      background: var(--md-sys-color-surface-container-high);
+      background: var(--md-sys-color-surface-container-low);
     }
     .bg-actions {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
       flex-wrap: wrap;
     }
     .hidden-input {
       display: none;
     }
     .hint-text {
-      font-size: 0.76rem;
+      font-size: 0.78rem;
+      line-height: 1.5;
       color: var(--md-sys-color-on-surface-variant);
-      margin-top: -12px;
+      margin-top: 8px;
     }
     .range-list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 3px;
+      border-radius: var(--md-sys-shape-corner-large-increased, 20px);
+      margin-top: 10px;
     }
     .range-item {
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 10px 12px;
-      border-radius: var(--md-sys-shape-corner-large);
-      background: var(--md-sys-color-surface-container-high);
+      padding: 10px 14px;
+      border-radius: var(--md-sys-shape-corner-small);
+      background: var(--md-sys-color-surface-container-low);
+    }
+    .range-item:first-child {
+      border-top-left-radius: inherit;
+      border-top-right-radius: inherit;
+    }
+    .range-item:last-child {
+      border-bottom-left-radius: inherit;
+      border-bottom-right-radius: inherit;
     }
     .range-item.editing {
       outline: 2px solid var(--md-sys-color-primary);
+      outline-offset: -2px;
     }
     .range-dates {
       flex: 1;
@@ -453,6 +477,7 @@ export class EditPage extends LitElement {
       line-height: 1.5;
     }
     .range-action {
+      position: relative;
       flex: none;
       border: 0;
       border-radius: 50%;
@@ -464,20 +489,25 @@ export class EditPage extends LitElement {
       color: var(--md-sys-color-on-surface-variant);
       background: transparent;
       cursor: pointer;
-    }
-    .range-action:hover {
-      background: color-mix(in oklch, var(--md-sys-color-on-surface) 8%, transparent);
+      overflow: hidden;
+      --md-ripple-hover-color: currentColor;
+      --md-ripple-pressed-color: currentColor;
     }
     .range-action:focus-visible {
       outline: 2px solid var(--md-sys-color-primary);
       outline-offset: 2px;
+    }
+    .range-add-wrap {
+      margin-top: 8px;
     }
     /* 拖拽放置区：包裹缩略图 + 按钮的区域，拖拽时高亮 */
     .bg-drop-zone {
       border-radius: var(--md-sys-shape-corner-large);
       padding: 10px;
       margin: -10px;
-      transition: background 0.15s ease, outline 0.15s ease;
+      transition:
+        background var(--m3-duration-fast-effects, 150ms) var(--m3-spring-fast-effects, ease),
+        outline-color var(--m3-duration-fast-effects, 150ms) var(--m3-spring-fast-effects, ease);
       outline: 2px solid transparent;
       outline-offset: 2px;
     }
@@ -937,297 +967,343 @@ export class EditPage extends LitElement {
   render() {
     return html`
       <form @submit=${this.onSubmit}>
-        <md-outlined-text-field
-          label=${t('fieldName')}
-          placeholder=${t('fieldNamePlaceholder')}
-          .value=${this.name}
-          @input=${(e: Event) => (this.name = this.fieldValue(e))}
-          ?error=${Boolean(this.nameError)}
-          .errorText=${this.nameError}
-          required
-        ></md-outlined-text-field>
-        ${this.nameError ? html`<div class="error">${this.nameError}</div>` : null}
-
-        <md-outlined-select
-          label=${t('fieldCalendar')}
-          .value=${this.calendar}
-          @change=${(e: Event) => this.onCalendarChange(this.fieldValue(e))}
-        >
-          ${CALENDAR_IDS.map(
-            (cal) => html`<md-select-option value=${cal}>
-              <div slot="headline">${t(CAL_I18N_KEYS[cal] as never)}</div>
-            </md-select-option>`
-          )}
-        </md-outlined-select>
-
-        <div class="switch-row">
-          <div>
-            <div class="label">${t('fieldRangeMode')}</div>
-            <div class="hint">${t('fieldRangeModeHint')}</div>
+        <div class="group">
+          <h2 class="group-title">${t('editSectionBasic')}</h2>
+          <div class="card">
+            <div class="field-stack">
+              <md-outlined-text-field
+                label=${t('fieldName')}
+                placeholder=${t('fieldNamePlaceholder')}
+                .value=${this.name}
+                @input=${(e: Event) => {
+                  this.name = this.fieldValue(e);
+                  if (this.nameError && this.name.trim()) this.nameError = '';
+                }}
+                ?error=${Boolean(this.nameError)}
+                .errorText=${this.nameError}
+                required
+              ></md-outlined-text-field>
+            </div>
+            <div class="field-stack">
+              <md-outlined-select
+                label=${t('fieldCalendar')}
+                .value=${this.calendar}
+                @change=${(e: Event) => this.onCalendarChange(this.fieldValue(e))}
+              >
+                ${CALENDAR_IDS.map(
+                  (cal) => html`<md-select-option value=${cal}>
+                    <div slot="headline">${t(CAL_I18N_KEYS[cal] as never)}</div>
+                  </md-select-option>`
+                )}
+              </md-outlined-select>
+            </div>
           </div>
-          <md-switch
-            ?selected=${this.rangeMode}
-            aria-label=${t('fieldRangeMode')}
-            @change=${(e: Event) => this.onRangeModeChange(this.switchSelected(e))}
-          ></md-switch>
         </div>
 
-        <button
-          type="button"
-          class="date-field"
-          aria-haspopup="dialog"
-          aria-controls="dateDialog"
-          @click=${() => this.openDatePicker()}
-        >
-          <span class="date-field-label">${this.rangeMode ? t('fieldDateRanges') : t('fieldDate')}</span>
-          <span class="date-field-value">${this.dateFieldValue()}</span>
-          <span class="date-field-icon">${icon('event', 24)}</span>
-        </button>
-        <dialog
-          id="dateDialog"
-          class="date-dialog ${this.pickerExpanded ? 'expanded' : ''}"
-          aria-labelledby="datePickerTitle"
-          closedby="any"
-          @close=${this.onDateDialogClosed}
-        >
-          ${this.pickerExpanded
-            ? html`
-                <div class="date-picker-topbar">
+        <div class="group">
+          <h2 class="group-title">${t('editSectionTime')}</h2>
+          <div class="card">
+            <div class="switch-row">
+              <div>
+                <div class="label">${t('fieldRangeMode')}</div>
+                <div class="hint">${t('fieldRangeModeHint')}</div>
+              </div>
+              <md-switch
+                ?selected=${this.rangeMode}
+                aria-label=${t('fieldRangeMode')}
+                @change=${(e: Event) => this.onRangeModeChange(this.switchSelected(e))}
+              ></md-switch>
+            </div>
+
+            <div>
+              <button
+                type="button"
+                class="date-field"
+                aria-haspopup="dialog"
+                aria-controls="dateDialog"
+                @click=${() => this.openDatePicker()}
+              >
+                <span class="date-field-label">${this.rangeMode ? t('fieldDateRanges') : t('fieldDate')}</span>
+                <span class="date-field-value">${this.dateFieldValue()}</span>
+                <span class="date-field-icon">${icon('event', 24)}</span>
+              </button>
+              ${this.rangeMode
+                ? html`<div class="hint-text">${t('rangePickerHint')}</div>
+                    ${this.ranges.length
+                      ? html`<div class="range-list">
+                          ${this.ranges.map((range, index) => html`
+                            <div class="range-item ${index === this.editingRange ? 'editing' : ''}">
+                              <div class="range-dates">${this.formatRange(range)}</div>
+                              <button
+                                type="button"
+                                class="range-action"
+                                aria-label=${t('actionEditRange', { index: index + 1 })}
+                                @click=${() => this.editRange(index)}
+                              ><md-ripple></md-ripple>${icon('edit', 18)}</button>
+                              <button
+                                type="button"
+                                class="range-action"
+                                aria-label=${t('actionDeleteRange', { index: index + 1 })}
+                                @click=${() => this.deleteRange(index)}
+                              ><md-ripple></md-ripple>${icon('delete', 18)}</button>
+                            </div>
+                          `)}
+                        </div>`
+                      : null}
+                    <div class="range-add-wrap">
+                      <md-filled-tonal-button type="button" @click=${() => {
+                        void this.openDatePicker({ start: '', end: '' });
+                      }}>
+                        <span slot="icon" style="display:inline-flex">${icon('add', 18)}</span>${t('actionAddRange')}
+                      </md-filled-tonal-button>
+                    </div>`
+                : null}
+            </div>
+
+            ${!this.rangeMode ? html`
+              <div class="field-stack">
+                <div class="switch-row">
+                  <div>
+                    <div class="label">${t('fieldPreciseTime')}</div>
+                    <div class="hint">${t('fieldPreciseTimeHint')}</div>
+                  </div>
+                  <md-switch
+                    ?selected=${this.hasTime}
+                    aria-label=${t('fieldPreciseTime')}
+                    @change=${(e: Event) => (this.hasTime = this.switchSelected(e))}
+                  ></md-switch>
+                </div>
+                ${this.hasTime
+                  ? html`<md-outlined-text-field
+                      type="time"
+                      label=${t('fieldPreciseTime')}
+                      .value=${this.timeValue}
+                      @input=${(e: Event) => (this.timeValue = this.fieldValue(e))}
+                    ></md-outlined-text-field>`
+                  : null}
+              </div>
+
+              <div class="field-stack">
+                <md-outlined-select
+                  label=${t('fieldGranularity')}
+                  .value=${this.granularity}
+                  @change=${(e: Event) => (this.granularity = this.fieldValue(e) as Granularity)}
+                >
+                  ${(Object.keys(GRAN_I18N_KEYS) as Granularity[]).map(
+                    (g) => html`<md-select-option value=${g}>
+                      <div slot="headline">${t(GRAN_I18N_KEYS[g])}</div>
+                    </md-select-option>`
+                  )}
+                </md-outlined-select>
+              </div>
+
+              <div>
+                <md-outlined-select
+                  label=${t('fieldRecurrence')}
+                  .value=${this.recurrence}
+                  @change=${(e: Event) => (this.recurrence = this.fieldValue(e) as Recurrence)}
+                >
+                  ${(Object.keys(REC_I18N_KEYS) as Recurrence[]).map(
+                    (r) => html`<md-select-option value=${r}>
+                      <div slot="headline">${t(REC_I18N_KEYS[r])}</div>
+                    </md-select-option>`
+                  )}
+                </md-outlined-select>
+                ${this.recurrence !== 'none'
+                  ? html`<div class="hint-text">${this.recurrenceSummary()}</div>`
+                  : null}
+              </div>
+            ` : null}
+          </div>
+        </div>
+
+        <div class="group">
+          <h2 class="group-title">${t('editSectionStyle')}</h2>
+          <div class="card">
+            <div>
+              <div class="field-heading">${t('fieldTags')}</div>
+              <div class="tag-chips">
+                ${getTags().map(
+                  (tg: TagDef) => {
+                    const on = this.tags.includes(tg.id);
+                    return html`<button
+                      type="button"
+                      class="tag-toggle choice"
+                      aria-pressed=${on}
+                      @click=${() => this.toggleTag(tg.id)}
+                    >
+                      <md-ripple></md-ripple>
+                      ${on ? icon('check', 18) : html`<span class="dot" style="--chip-color: ${tg.color}"></span>`}
+                      ${tagDisplay(tg)}
+                    </button>`;
+                  }
+                )}
+              </div>
+              ${getTags().length === 0
+                ? html`<div class="hint-text">${t('tagEmptyHint')}</div>`
+                : null}
+              <div class="custom-tag-row">
+                <md-outlined-text-field
+                  label=${t('fieldCustomTag')}
+                  placeholder=${t('fieldCustomTagPlaceholder')}
+                  .value=${this.newTagName}
+                  @input=${(e: Event) => (this.newTagName = this.fieldValue(e))}
+                  @keydown=${(e: KeyboardEvent) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      if (isImeConfirmingEnter(e)) return;
+                      this.createTag();
+                    }
+                  }}
+                ></md-outlined-text-field>
+                <button type="button" class="add-tag-btn" @click=${this.createTag} aria-label=${t('actionAddTag')}>
+                  <md-ripple></md-ripple>${icon('add', 22)}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <div class="field-heading">${t('settingsBgImage')}</div>
+              <div
+                class="bg-drop-zone ${this.dragOverBg ? 'drag-over' : ''}"
+                @dragover=${this.onBgDragOver}
+                @dragleave=${this.onBgDragLeave}
+                @drop=${this.onBgDrop}
+              >
+                <div class="bg-row">
+                  ${isSafeBgImage(this.bgImage)
+                    ? html`<div class="bg-thumb" style=${bgImageStyle(this.bgImage)}></div>`
+                    : html`<div class="bg-thumb empty">${icon('image', 28)}</div>`}
+                  <div class="bg-actions">
+                    <md-filled-tonal-button type="button" @click=${this.triggerBgUpload}>
+                      <span slot="icon" style="display:inline-flex">${icon('upload', 18)}</span>${t('actionUpload')}
+                    </md-filled-tonal-button>
+                    <md-filled-tonal-button type="button" @click=${this.onPasteButtonClick}>
+                      <span slot="icon" style="display:inline-flex">${icon('contentPaste', 18)}</span>${t('actionPaste')}
+                    </md-filled-tonal-button>
+                    ${isSafeBgImage(this.bgImage)
+                      ? html`<md-text-button type="button" @click=${this.onBgClear}>${t('actionClear')}</md-text-button>`
+                      : null}
+                  </div>
+                  <input id="bgFile" class="hidden-input" type="file" accept="image/*" @change=${this.onBgFile} />
+                </div>
+              </div>
+              <div class="hint-text">${t('settingsBgImageDropHint')}</div>
+            </div>
+
+            <div class="switch-row">
+              <div class="label">${t('fieldPinned')}</div>
+              <md-switch
+                ?selected=${this.pinned}
+                aria-label=${t('fieldPinned')}
+                @change=${(e: Event) => (this.pinned = this.switchSelected(e))}
+              ></md-switch>
+            </div>
+          </div>
+        </div>
+
+        <div class="actions-bar">
+          <div class="actions-pill">
+            <md-text-button type="button" @click=${() => goBackOrHome()}>${t('actionCancel')}</md-text-button>
+            <md-filled-button type="submit">
+              <span slot="icon" style="display:inline-flex">${icon('check', 18)}</span>${t('actionSave')}
+            </md-filled-button>
+          </div>
+        </div>
+      </form>
+
+      <dialog
+        id="dateDialog"
+        class="date-dialog ${this.pickerExpanded ? 'expanded' : ''}"
+        aria-labelledby="datePickerTitle"
+        closedby="any"
+        @close=${this.onDateDialogClosed}
+      >
+        ${this.pickerExpanded
+          ? html`
+              <div class="date-picker-topbar">
+                <button
+                  type="button"
+                  class="date-picker-icon-btn"
+                  aria-label=${t('actionClose')}
+                  title=${t('actionClose')}
+                  @click=${this.closeDatePicker}
+                ><md-ripple></md-ripple>${icon('close', 22)}</button>
+                <div class="date-picker-topbar-end">
                   <button
                     type="button"
                     class="date-picker-icon-btn"
-                    aria-label=${t('actionClose')}
-                    title=${t('actionClose')}
-                    @click=${this.closeDatePicker}
-                  >${icon('close', 22)}</button>
-                  <div class="date-picker-topbar-end">
-                    <button
-                      type="button"
-                      class="date-picker-icon-btn"
-                      aria-label=${t('calCollapse')}
-                      title=${t('calCollapse')}
-                      @click=${() => { this.pickerExpanded = false; }}
-                    >${icon('closeFullscreen', 20)}</button>
-                    <md-text-button
-                      type="button"
-                      ?disabled=${this.rangeMode && (!this.draftRangeStart || !this.draftRangeEnd)}
-                      @click=${this.confirmDatePicker}
-                    >${t('actionOK')}</md-text-button>
-                  </div>
-                </div>
-                <div class="date-picker-header expanded">
-                  <div class="date-picker-supporting">${this.rangeMode ? t('calSelectDateRange') : t('calSelectDate')}</div>
-                  <h2 class="date-picker-headline ${this.rangeMode ? 'range' : ''}" id="datePickerTitle">
-                    ${this.pickerHeadline()}
-                  </h2>
-                </div>
-              `
-            : html`
-                <div class="date-picker-header">
-                  <div class="date-picker-supporting">${this.rangeMode ? t('calSelectDateRange') : t('calSelectDate')}</div>
-                  <div class="date-picker-headline-row">
-                    <h2 class="date-picker-headline ${this.rangeMode ? 'range' : ''}" id="datePickerTitle">
-                      ${this.pickerHeadline()}
-                    </h2>
-                    <button
-                      type="button"
-                      class="date-picker-icon-btn"
-                      aria-label=${t('calExpand')}
-                      title=${t('calExpand')}
-                      @click=${() => { this.pickerExpanded = true; }}
-                    >${icon('openInFull', 20)}</button>
-                  </div>
-                </div>
-              `}
-          <div class="date-picker-divider"></div>
-          ${keyed(
-            `${this.calendar}:${this.rangeMode}:${this.pickerSession}`,
-            this.rangeMode
-              ? html`<date-calendar
-                  .calendar=${this.calendar}
-                  .value=${this.draftRangeStart}
-                  .rangeMode=${true}
-                  .rangeEnd=${this.draftRangeEnd}
-                  .maxDate=${this.todayISO()}
-                  .expanded=${this.pickerExpanded}
-                  @range-change=${(e: CustomEvent<DateRange>) => {
-                    this.draftRangeStart = e.detail.start;
-                    this.draftRangeEnd = e.detail.end ?? '';
-                  }}
-                ></date-calendar>`
-              : html`<date-calendar
-                  .calendar=${this.calendar}
-                  .value=${this.draftDate}
-                  .expanded=${this.pickerExpanded}
-                  @date-change=${(e: CustomEvent<string>) => (this.draftDate = e.detail)}
-                ></date-calendar>`
-          )}
-          ${this.pickerExpanded
-            ? null
-            : html`
-                <div class="date-picker-actions">
-                  <md-text-button type="button" @click=${this.closeDatePicker}>${t('actionCancel')}</md-text-button>
+                    aria-label=${t('calCollapse')}
+                    title=${t('calCollapse')}
+                    @click=${() => { this.pickerExpanded = false; }}
+                  ><md-ripple></md-ripple>${icon('closeFullscreen', 20)}</button>
                   <md-text-button
                     type="button"
                     ?disabled=${this.rangeMode && (!this.draftRangeStart || !this.draftRangeEnd)}
                     @click=${this.confirmDatePicker}
                   >${t('actionOK')}</md-text-button>
                 </div>
-              `}
-        </dialog>
-        ${this.rangeMode
-          ? html`<div class="hint-text">${t('rangePickerHint')}</div>
-              <div class="range-list">
-                ${this.ranges.map((range, index) => html`
-                  <div class="range-item ${index === this.editingRange ? 'editing' : ''}">
-                    <div class="range-dates">${this.formatRange(range)}</div>
-                    <button
-                      type="button"
-                      class="range-action"
-                      aria-label=${t('actionEditRange', { index: index + 1 })}
-                      @click=${() => this.editRange(index)}
-                    >${icon('edit', 18)}</button>
-                    <button
-                      type="button"
-                      class="range-action"
-                      aria-label=${t('actionDeleteRange', { index: index + 1 })}
-                      @click=${() => this.deleteRange(index)}
-                    >${icon('delete', 18)}</button>
-                  </div>
-                `)}
               </div>
-              <md-text-button type="button" @click=${() => {
-                void this.openDatePicker({ start: '', end: '' });
-              }}>
-                <span slot="icon" style="display:inline-flex">${icon('add', 18)}</span>${t('actionAddRange')}
-              </md-text-button>`
-          : null}
-
-        ${!this.rangeMode ? html`
-        <div class="switch-row">
-          <div>
-            <div class="label">${t('fieldPreciseTime')}</div>
-            <div class="hint">${t('fieldPreciseTimeHint')}</div>
-          </div>
-          <md-switch ?selected=${this.hasTime} aria-label=${t('fieldPreciseTime')} @change=${(e: Event) => (this.hasTime = this.switchSelected(e))}></md-switch>
-        </div>
-        ${this.hasTime
-          ? html`<input
-              class="time-input"
-              type="time"
-              .value=${this.timeValue}
-              @input=${(e: Event) => (this.timeValue = (e.target as HTMLInputElement).value)}
-              aria-label=${t('fieldPreciseTime')}
-            />`
-          : null}
-
-        <md-outlined-select
-          label=${t('fieldGranularity')}
-          .value=${this.granularity}
-          @change=${(e: Event) => (this.granularity = this.fieldValue(e) as Granularity)}
-        >
-          ${(Object.keys(GRAN_I18N_KEYS) as Granularity[]).map(
-            (g) => html`<md-select-option value=${g}>
-              <div slot="headline">${t(GRAN_I18N_KEYS[g])}</div>
-            </md-select-option>`
-          )}
-        </md-outlined-select>
-
-        <md-outlined-select
-          label=${t('fieldRecurrence')}
-          .value=${this.recurrence}
-          @change=${(e: Event) => (this.recurrence = this.fieldValue(e) as Recurrence)}
-        >
-          ${(Object.keys(REC_I18N_KEYS) as Recurrence[]).map(
-            (r) => html`<md-select-option value=${r}>
-              <div slot="headline">${t(REC_I18N_KEYS[r])}</div>
-            </md-select-option>`
-          )}
-        </md-outlined-select>
-        ${this.recurrence !== 'none'
-          ? html`<div class="hint-text">${this.recurrenceSummary()}</div>`
-          : null}
-        ` : null}
-
-        <div class="section-label">${t('fieldTags')}</div>
-        <div class="tag-chips">
-          ${getTags().map(
-            (tg: TagDef) => {
-              const on = this.tags.includes(tg.id);
-              return html`<button
-                type="button"
-                class="tag-toggle choice"
-                aria-pressed=${on}
-                @click=${() => this.toggleTag(tg.id)}
-              >
-                <md-ripple></md-ripple>
-                ${on ? icon('check', 18) : html`<span class="dot" style="--chip-color: ${tg.color}"></span>`}
-                ${tagDisplay(tg)}
-              </button>`;
-            }
-          )}
-        </div>
-        ${getTags().length === 0
-          ? html`<div class="hint-text">${t('tagEmptyHint')}</div>`
-          : null}
-        <div class="custom-tag-row">
-          <md-outlined-text-field
-            label=${t('fieldCustomTag')}
-            placeholder=${t('fieldCustomTagPlaceholder')}
-            .value=${this.newTagName}
-            @input=${(e: Event) => (this.newTagName = this.fieldValue(e))}
-            @keydown=${(e: KeyboardEvent) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                if (isImeConfirmingEnter(e)) return;
-                this.createTag();
-              }
-            }}
-          ></md-outlined-text-field>
-          <button type="button" class="add-tag-btn" @click=${this.createTag} aria-label=${t('actionAddTag')}>
-            <md-ripple></md-ripple>${icon('add', 22)}
-          </button>
-        </div>
-
-        <div class="section-label">${t('settingsBgImage')}</div>
-        <div
-          class="bg-drop-zone ${this.dragOverBg ? 'drag-over' : ''}"
-          @dragover=${this.onBgDragOver}
-          @dragleave=${this.onBgDragLeave}
-          @drop=${this.onBgDrop}
-        >
-          <div class="bg-row">
-            ${isSafeBgImage(this.bgImage)
-              ? html`<div class="bg-thumb" style=${bgImageStyle(this.bgImage)}></div>`
-              : html`<div class="bg-thumb empty">${icon('image', 28)}</div>`}
-            <div class="bg-actions">
-              <md-outlined-button type="button" @click=${this.triggerBgUpload}>
-                <span slot="icon" style="display:inline-flex">${icon('upload', 18)}</span>${t('actionUpload')}
-              </md-outlined-button>
-              <md-outlined-button type="button" @click=${this.onPasteButtonClick}>
-                <span slot="icon" style="display:inline-flex">${icon('contentPaste', 18)}</span>${t('actionPaste')}
-              </md-outlined-button>
-              ${isSafeBgImage(this.bgImage)
-                ? html`<md-text-button type="button" @click=${this.onBgClear}>${t('actionClear')}</md-text-button>`
-                : null}
-            </div>
-            <input id="bgFile" class="hidden-input" type="file" accept="image/*" @change=${this.onBgFile} />
-          </div>
-        </div>
-        <div class="hint-text">${t('settingsBgImageDropHint')}</div>
-
-        <div class="switch-row">
-          <div class="label">${t('fieldPinned')}</div>
-          <md-switch ?selected=${this.pinned} aria-label=${t('fieldPinned')} @change=${(e: Event) => (this.pinned = this.switchSelected(e))}></md-switch>
-        </div>
-
-        <div class="actions">
-          <md-text-button type="button" @click=${() => goBackOrHome()}>${t('actionCancel')}</md-text-button>
-          <md-filled-button type="submit">
-            <span slot="icon" style="display:inline-flex">${icon('check', 18)}</span>${t('actionSave')}
-          </md-filled-button>
-        </div>
-      </form>
+              <div class="date-picker-header expanded">
+                <div class="date-picker-supporting">${this.rangeMode ? t('calSelectDateRange') : t('calSelectDate')}</div>
+                <h2 class="date-picker-headline ${this.rangeMode ? 'range' : ''}" id="datePickerTitle">
+                  ${this.pickerHeadline()}
+                </h2>
+              </div>
+            `
+          : html`
+              <div class="date-picker-header">
+                <div class="date-picker-supporting">${this.rangeMode ? t('calSelectDateRange') : t('calSelectDate')}</div>
+                <div class="date-picker-headline-row">
+                  <h2 class="date-picker-headline ${this.rangeMode ? 'range' : ''}" id="datePickerTitle">
+                    ${this.pickerHeadline()}
+                  </h2>
+                  <button
+                    type="button"
+                    class="date-picker-icon-btn"
+                    aria-label=${t('calExpand')}
+                    title=${t('calExpand')}
+                    @click=${() => { this.pickerExpanded = true; }}
+                  ><md-ripple></md-ripple>${icon('openInFull', 20)}</button>
+                </div>
+              </div>
+            `}
+        <div class="date-picker-divider"></div>
+        ${keyed(
+          `${this.calendar}:${this.rangeMode}:${this.pickerSession}`,
+          this.rangeMode
+            ? html`<date-calendar
+                .calendar=${this.calendar}
+                .value=${this.draftRangeStart}
+                .rangeMode=${true}
+                .rangeEnd=${this.draftRangeEnd}
+                .maxDate=${this.todayISO()}
+                .expanded=${this.pickerExpanded}
+                @range-change=${(e: CustomEvent<DateRange>) => {
+                  this.draftRangeStart = e.detail.start;
+                  this.draftRangeEnd = e.detail.end ?? '';
+                }}
+              ></date-calendar>`
+            : html`<date-calendar
+                .calendar=${this.calendar}
+                .value=${this.draftDate}
+                .expanded=${this.pickerExpanded}
+                @date-change=${(e: CustomEvent<string>) => (this.draftDate = e.detail)}
+              ></date-calendar>`
+        )}
+        ${this.pickerExpanded
+          ? null
+          : html`
+              <div class="date-picker-actions">
+                <md-text-button type="button" @click=${this.closeDatePicker}>${t('actionCancel')}</md-text-button>
+                <md-text-button
+                  type="button"
+                  ?disabled=${this.rangeMode && (!this.draftRangeStart || !this.draftRangeEnd)}
+                  @click=${this.confirmDatePicker}
+                >${t('actionOK')}</md-text-button>
+              </div>
+            `}
+      </dialog>
     `;
   }
 }

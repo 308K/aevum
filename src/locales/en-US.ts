@@ -24,12 +24,16 @@ export const enUS: LocaleDict = {
 
   emptyTitle: 'No days recorded yet',
   emptyHint: 'Use the "Add event" button to record your first important day',
+  actionShowAll: 'Show all',
 
   // Screen reader descriptions
   ariaCardSummary: '{name}, target date {date}, {days} days {status}',
   ariaCardToday: '{name}, target date {date}, today',
   actionAddTag: 'Add tag',
 
+  editSectionBasic: 'Basics',
+  editSectionTime: 'Date & repeat',
+  editSectionStyle: 'Tags & appearance',
   fieldName: 'Event name',
   fieldNamePlaceholder: 'e.g. College Entrance Exam, Anniversary',
   fieldNameRequired: 'Please enter an event name',
@@ -168,6 +172,10 @@ export const enUS: LocaleDict = {
   themeSystem: 'System',
   themeLight: 'Light',
   themeDark: 'Dark',
+  settingsColorScheme: 'Color style',
+  colorSchemeTonalSpot: 'Tonal',
+  colorSchemeVibrant: 'Vibrant',
+  colorSchemeExpressive: 'Expressive',
   settingsSeedColor: 'Theme color',
   // Readable names for preset seed colors (for screen readers)
   colorViolet: 'Violet',

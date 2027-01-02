@@ -6,7 +6,16 @@
  * - apple-touch-icon 保持静态 180×180 PNG：iOS 不采用 SVG data URL，动态覆盖会导致主屏图标失效
  * - 纯函数 buildAppIconSvg 不依赖 DOM，便于测试与离屏复用
  */
-import { argbFromHex, hexFromArgb, themeFromSourceColor } from '@material/material-color-utilities';
+import {
+  Hct,
+  MaterialDynamicColors,
+  SchemeExpressive,
+  SchemeTonalSpot,
+  SchemeVibrant,
+  argbFromHex,
+  hexFromArgb,
+} from '@material/material-color-utilities';
+import type { ColorSchemeStyle } from '../types.js';
 
 /* 沙漏主形（onPrimary 描边感）+ 内部「沙堆」与中心点（用底色做镂空，形成凹陷质感） */
 const HOURGLASS = 'M176 128h160v18c0 48-30 82-64 106-8 6-8 14 0 20 34 24 64 58 64 106v18H176v-18c0-48 30-82 64-106 8-6 8-14 0-20-34-24-64-58-64-106v-12z';
@@ -18,6 +27,8 @@ export interface AppIconOptions {
   maskable?: boolean;
   /** 是否使用暗色方案（默认亮色，由调用方按当前生效模式传入） */
   dark?: boolean;
+  /** 动态配色风格（默认 tonalSpot） */
+  colorScheme?: ColorSchemeStyle;
 }
 
 /**
@@ -26,10 +37,16 @@ export interface AppIconOptions {
  * 内部沙堆与中心点用底色镂空，复刻现有静态图标的层次感。
  */
 export function buildAppIconSvg(seedColor: string, opts: AppIconOptions = {}): string {
-  const theme = themeFromSourceColor(argbFromHex(seedColor));
-  const scheme = (opts.dark ? theme.schemes.dark : theme.schemes.light) as unknown as Record<string, number>;
-  const bg = hexFromArgb(scheme.primary);
-  const fg = hexFromArgb(scheme.onPrimary);
+  const source = Hct.fromInt(argbFromHex(seedColor));
+  const dark = Boolean(opts.dark);
+  const scheme =
+    opts.colorScheme === 'vibrant'
+      ? new SchemeVibrant(source, dark, 0)
+      : opts.colorScheme === 'expressive'
+        ? new SchemeExpressive(source, dark, 0)
+        : new SchemeTonalSpot(source, dark, 0);
+  const bg = hexFromArgb(MaterialDynamicColors.primary.getArgb(scheme));
+  const fg = hexFromArgb(MaterialDynamicColors.onPrimary.getArgb(scheme));
   const cut = bg; // 镂空细节与底色一致
 
   const glyphs = `
@@ -66,8 +83,8 @@ function setIconLink(rel: string, href: string): void {
  * 将当前主题色生成的图标应用到文档：实时更新 favicon。
  * 以 data URL 注入，无需任何静态资源或网络请求；iOS PNG 图标保持原静态资源。
  */
-export function applyAppIcon(seedColor: string, dark: boolean): void {
-  const svg = buildAppIconSvg(seedColor, { dark });
+export function applyAppIcon(seedColor: string, dark: boolean, colorScheme: ColorSchemeStyle = 'tonalSpot'): void {
+  const svg = buildAppIconSvg(seedColor, { dark, colorScheme });
   const href = `data:image/svg+xml,${encodeURIComponent(svg)}`;
   setIconLink('icon', href);
 }

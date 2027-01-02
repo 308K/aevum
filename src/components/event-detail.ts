@@ -8,7 +8,7 @@ import type { MdDialog } from '@material/web/dialog/dialog.js';
 import '@material/web/dialog/dialog.js';
 import '@material/web/button/text-button.js';
 import '@material/web/button/filled-button.js';
-import '@material/web/button/outlined-button.js';
+import '@material/web/button/filled-tonal-button.js';
 import '@material/web/iconbutton/icon-button.js';
 import type { AevumEvent, CalendarId, DateRange, Recurrence } from '../types.js';
 import { getEvent, deleteEvent, occurrenceFor } from '../store/events.js';
@@ -76,7 +76,7 @@ export class EventDetail extends LitElement {
       position: relative;
       text-align: center;
       padding: 20px 12px;
-      border-radius: var(--md-sys-shape-corner-extra-large);
+      border-radius: var(--md-sys-shape-corner-large-increased, 20px);
       background: var(--md-sys-color-surface-container-low);
       overflow-wrap: anywhere;
       overflow: hidden;
@@ -113,7 +113,10 @@ export class EventDetail extends LitElement {
       margin-top: 14px;
     }
     .meta {
-      margin: 20px 4px 0;
+      margin: 10px 0 0;
+      padding: 16px 20px;
+      border-radius: var(--md-sys-shape-corner-large-increased, 20px);
+      background: var(--md-sys-color-surface-container-low);
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
       gap: 10px 16px;
@@ -195,7 +198,7 @@ export class EventDetail extends LitElement {
       .actions {
         padding-inline: 16px;
       }
-      .actions > md-outlined-button,
+      .actions > md-filled-tonal-button,
       .actions > md-filled-button {
         padding-inline: 14px;
       }
@@ -456,9 +459,9 @@ export class EventDetail extends LitElement {
           <md-text-button class="danger-text-btn" @click=${this.onDeleteRequest} aria-label=${t('actionDelete')} title=${t('actionDelete')}>
             <span class="btn-icon" slot="icon">${icon('delete', 18)}</span><span class="delete-label">${t('actionDelete')}</span>
           </md-text-button>
-          <md-outlined-button @click=${this.onShareImage}>
+          <md-filled-tonal-button @click=${this.onShareImage}>
             <span class="btn-icon" slot="icon">${icon('share', 18)}</span>${t('actionShareImage')}
-          </md-outlined-button>
+          </md-filled-tonal-button>
           <md-filled-button @click=${this.onEdit}>
             <span class="btn-icon" slot="icon">${icon('edit', 18)}</span>${t('actionEdit')}
           </md-filled-button>

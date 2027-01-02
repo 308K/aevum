@@ -42,6 +42,7 @@ export const calendarStyles = css`
     justify-content: flex-start;
   }
   .title-btn {
+    position: relative;
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -49,7 +50,7 @@ export const calendarStyles = css`
     height: 40px;
     box-sizing: border-box;
     border: none;
-    border-radius: 999px;
+    border-radius: var(--md-sys-shape-corner-full);
     background: transparent;
     color: var(--md-sys-color-on-surface-variant);
     font: inherit;
@@ -58,15 +59,14 @@ export const calendarStyles = css`
     line-height: 20px;
     cursor: pointer;
     padding: 0 10px 0 12px;
-    transition: background 0.15s ease;
+    overflow: hidden;
+    --md-ripple-hover-color: currentColor;
+    --md-ripple-pressed-color: currentColor;
   }
   .title-label {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .title-btn:hover {
-    background: color-mix(in oklch, var(--md-sys-color-on-surface-variant) 8%, transparent);
   }
   .title-btn:focus-visible {
     outline: 2px solid var(--md-sys-color-primary);
@@ -76,6 +76,7 @@ export const calendarStyles = css`
     color: var(--md-sys-color-on-surface-variant);
   }
   .nav {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -87,10 +88,9 @@ export const calendarStyles = css`
     background: transparent;
     color: var(--md-sys-color-on-surface-variant);
     cursor: pointer;
-    transition: background 0.15s ease;
-  }
-  .nav:hover {
-    background: color-mix(in oklch, var(--md-sys-color-on-surface-variant) 8%, transparent);
+    overflow: hidden;
+    --md-ripple-hover-color: currentColor;
+    --md-ripple-pressed-color: currentColor;
   }
   .nav:focus-visible {
     outline: 2px solid var(--md-sys-color-primary);
@@ -168,6 +168,7 @@ export const calendarStyles = css`
     pointer-events: none;
   }
   .day {
+    position: relative;
     width: 40px;
     height: 40px;
     padding: 0;
@@ -184,10 +185,25 @@ export const calendarStyles = css`
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    overflow: hidden;
+    --md-ripple-hover-color: currentColor;
+    --md-ripple-pressed-color: currentColor;
+    transition:
+      background var(--m3-duration-fast-effects, 150ms) var(--m3-spring-fast-effects, ease),
+      color var(--m3-duration-fast-effects, 150ms) var(--m3-spring-fast-effects, ease),
+      box-shadow var(--m3-duration-fast-effects, 150ms) var(--m3-spring-fast-effects, ease);
   }
-  .day:hover {
-    background: color-mix(in oklch, var(--md-sys-color-on-surface) 8%, transparent);
+  @media (prefers-reduced-motion: no-preference) {
+    .day:not(.range) {
+      transition:
+        border-radius var(--m3-duration-fast-spatial, 320ms) var(--m3-spring-fast-spatial, var(--m3-easing-enter)),
+        background var(--m3-duration-fast-effects, 150ms) var(--m3-spring-fast-effects, ease),
+        color var(--m3-duration-fast-effects, 150ms) var(--m3-spring-fast-effects, ease),
+        box-shadow var(--m3-duration-fast-effects, 150ms) var(--m3-spring-fast-effects, ease);
+    }
+    .day:not(.range):not(.disabled):active {
+      border-radius: var(--md-sys-shape-corner-medium);
+    }
   }
   .day:focus-visible {
     outline: 2px solid var(--md-sys-color-primary);
@@ -335,13 +351,14 @@ export const calendarStyles = css`
     border-radius: 3px;
   }
   .year-cell {
+    position: relative;
     box-sizing: border-box;
     width: 100%;
     height: 36px;
     min-height: 36px;
     padding: 0;
     border: none;
-    border-radius: 999px;
+    border-radius: var(--md-sys-shape-corner-full);
     background: transparent;
     color: var(--md-sys-color-on-surface);
     font: inherit;
@@ -353,10 +370,11 @@ export const calendarStyles = css`
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    transition: background 0.15s ease, color 0.15s ease;
-  }
-  .year-cell:hover {
-    background: color-mix(in oklch, var(--md-sys-color-on-surface) 8%, transparent);
+    --md-ripple-hover-color: currentColor;
+    --md-ripple-pressed-color: currentColor;
+    transition:
+      background var(--m3-duration-fast-effects, 150ms) var(--m3-spring-fast-effects, ease),
+      color var(--m3-duration-fast-effects, 150ms) var(--m3-spring-fast-effects, ease);
   }
   .year-cell:focus-visible {
     outline: 2px solid var(--md-sys-color-primary);
@@ -379,13 +397,14 @@ export const calendarStyles = css`
     gap: 16px 8px;
   }
   .month-cell {
+    position: relative;
     box-sizing: border-box;
     width: 100%;
     height: 36px;
     min-height: 36px;
     padding: 0;
     border: none;
-    border-radius: 999px;
+    border-radius: var(--md-sys-shape-corner-full);
     background: transparent;
     color: var(--md-sys-color-on-surface);
     font: inherit;
@@ -397,10 +416,11 @@ export const calendarStyles = css`
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    transition: background 0.15s ease, color 0.15s ease;
-  }
-  .month-cell:hover {
-    background: color-mix(in oklch, var(--md-sys-color-on-surface) 8%, transparent);
+    --md-ripple-hover-color: currentColor;
+    --md-ripple-pressed-color: currentColor;
+    transition:
+      background var(--m3-duration-fast-effects, 150ms) var(--m3-spring-fast-effects, ease),
+      color var(--m3-duration-fast-effects, 150ms) var(--m3-spring-fast-effects, ease);
   }
   .month-cell:focus-visible {
     outline: 2px solid var(--md-sys-color-primary);

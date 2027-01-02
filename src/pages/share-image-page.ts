@@ -9,7 +9,7 @@ import { customElement, state, query } from 'lit/decorators.js';
 import '@material/web/select/outlined-select.js';
 import '@material/web/select/select-option.js';
 import '@material/web/button/filled-button.js';
-import '@material/web/button/outlined-button.js';
+import '@material/web/button/filled-tonal-button.js';
 import '@material/web/iconbutton/icon-button.js';
 import '@material/web/slider/slider.js';
 import '@material/web/switch/switch.js';
@@ -80,7 +80,7 @@ export class ShareImagePage extends LitElement {
       border-radius: 50%;
       border: 1px solid color-mix(in oklch, var(--md-sys-color-outline-variant) 70%, transparent);
       box-shadow: 0 1px 4px color-mix(in oklch, var(--md-sys-color-shadow) 25%, transparent);
-      transition: background 0.2s ease;
+      transition: background var(--m3-duration-fast-effects, 150ms) var(--m3-spring-fast-effects, ease);
     }
     .seed-dot.hidden {
       visibility: hidden;
@@ -93,7 +93,9 @@ export class ShareImagePage extends LitElement {
     }
     .seg {
       display: inline-flex;
+      flex-wrap: wrap;
       gap: 3px;
+      justify-content: flex-end;
       --choice-background: var(--md-sys-color-surface-container-low);
     }
     @media (max-width: 560px) {
@@ -103,7 +105,8 @@ export class ShareImagePage extends LitElement {
         gap: 10px;
       }
       .control,
-      .color-row {
+      .color-row,
+      .seg {
         justify-content: flex-start;
       }
       .color-row {
@@ -142,28 +145,33 @@ export class ShareImagePage extends LitElement {
     }
     .save-bar {
       position: sticky;
-      bottom: 0;
-      z-index: 1;
-      padding: 12px 0 max(12px, env(safe-area-inset-bottom));
-      background: var(--md-sys-color-surface);
+      bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+      z-index: 5;
+      display: flex;
+      justify-content: center;
+      margin-top: 16px;
+      pointer-events: none;
     }
     .item {
-      scroll-margin-bottom: 88px;
+      scroll-margin-bottom: 96px;
     }
-    .save-bar[disabled] {
+    .save-bar[disabled] .bar-actions {
       opacity: 0.5;
       pointer-events: none;
     }
     .save-bar .bar-actions {
-      display: flex;
-      gap: 10px;
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
       flex-wrap: wrap;
       justify-content: center;
-    }
-    @media (max-width: 480px) {
-      .bar-actions > * {
-        flex: 1 1 auto;
-      }
+      padding: 8px 12px;
+      border-radius: var(--md-sys-shape-corner-full);
+      background: color-mix(in oklch, var(--md-sys-color-surface-container-highest) 92%, transparent);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 4px 16px color-mix(in oklch, var(--md-sys-color-shadow) 18%, transparent);
     }
   `;
 
@@ -273,10 +281,6 @@ export class ShareImagePage extends LitElement {
     this.eventId = (e.target as MdOutlinedSelect).value;
   }
 
-  private onCardStyleChange(e: Event) {
-    this.cardStyle = (e.target as MdOutlinedSelect).value as CardStyle;
-  }
-
   private onIntensityChange(e: Event) {
     const el = e.target as HTMLElement & { value: number };
     this.cardIntensity = Math.max(0, Math.min(1, Number(el.value) / 100));
@@ -311,8 +315,7 @@ export class ShareImagePage extends LitElement {
     }
   }
 
-  private onWeekdayChange(e: Event) {
-    const v = (e.target as MdOutlinedSelect).value as WeekdayDisplay;
+  private setWeekday(v: WeekdayDisplay) {
     this.weekday = v;
     // 持久化到全局设置，使其作为「分享图」独立的星期显示设置
     updateSettings({ shareWeekdayDisplay: v });
@@ -463,34 +466,44 @@ export class ShareImagePage extends LitElement {
                 <div class="item">
                   <div class="label">${t('shareImageCardStyle')}</div>
                   <div class="control">
-                    <md-outlined-select .value=${this.cardStyle} @change=${this.onCardStyleChange}>
-                      <md-select-option value="opaque"
-                        ><div slot="headline">${t('shareImageCardOpaque')}</div></md-select-option
-                      >
-                      <md-select-option value="translucent"
-                        ><div slot="headline">${t('shareImageCardTranslucent')}</div></md-select-option
-                      >
-                      <md-select-option value="blur"
-                        ><div slot="headline">${t('shareImageCardBlur')}</div></md-select-option
-                      >
-                    </md-outlined-select>
+                    <div class="seg connected" role="group" aria-label=${t('shareImageCardStyle')}>
+                      ${(
+                        [
+                          ['opaque', 'shareImageCardOpaque'],
+                          ['translucent', 'shareImageCardTranslucent'],
+                          ['blur', 'shareImageCardBlur'],
+                        ] as [CardStyle, 'shareImageCardOpaque' | 'shareImageCardTranslucent' | 'shareImageCardBlur'][]
+                      ).map(
+                        ([style, key]) => html`<button
+                          type="button"
+                          class="choice"
+                          aria-pressed=${this.cardStyle === style}
+                          @click=${() => (this.cardStyle = style)}
+                        ><md-ripple></md-ripple>${t(key)}</button>`
+                      )}
+                    </div>
                   </div>
                 </div>
 
                 <div class="item">
                   <div class="label">${t('shareImageWeekday')}</div>
                   <div class="control">
-                    <md-outlined-select .value=${this.weekday} @change=${this.onWeekdayChange}>
-                      <md-select-option value="off"
-                        ><div slot="headline">${t('weekdayOff')}</div></md-select-option
-                      >
-                      <md-select-option value="short"
-                        ><div slot="headline">${t('weekdayShort')}</div></md-select-option
-                      >
-                      <md-select-option value="long"
-                        ><div slot="headline">${t('weekdayLong')}</div></md-select-option
-                      >
-                    </md-outlined-select>
+                    <div class="seg connected" role="group" aria-label=${t('shareImageWeekday')}>
+                      ${(
+                        [
+                          ['off', 'weekdayOff'],
+                          ['short', 'weekdayShort'],
+                          ['long', 'weekdayLong'],
+                        ] as [WeekdayDisplay, 'weekdayOff' | 'weekdayShort' | 'weekdayLong'][]
+                      ).map(
+                        ([wd, key]) => html`<button
+                          type="button"
+                          class="choice"
+                          aria-pressed=${this.weekday === wd}
+                          @click=${() => this.setWeekday(wd)}
+                        ><md-ripple></md-ripple>${t(key)}</button>`
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -567,10 +580,10 @@ export class ShareImagePage extends LitElement {
                   <span slot="icon" style="display:inline-flex">${icon('download', 18)}</span>
                   ${this.saving ? t('shareImageGenerating') : t('actionShareImage')}
                 </md-filled-button>
-                <md-outlined-button @click=${this.onCopy} ?disabled=${!ev || this.copying}>
+                <md-filled-tonal-button @click=${this.onCopy} ?disabled=${!ev || this.copying}>
                   <span slot="icon" style="display:inline-flex">${icon('contentCopy', 18)}</span>
                   ${t('actionCopyImage')}
-                </md-outlined-button>
+                </md-filled-tonal-button>
               </div>
             </div>
           `}

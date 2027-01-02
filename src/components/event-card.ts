@@ -45,6 +45,9 @@ export class EventCard extends LitElement {
       cursor: pointer;
       overflow: hidden;
     }
+    .card.today {
+      background: color-mix(in oklch, var(--md-sys-color-primary-container) 36%, var(--md-sys-color-surface-container-high));
+    }
     :host(:focus-visible) {
       outline: 2px solid var(--md-sys-color-primary);
       outline-offset: 2px;
@@ -62,7 +65,7 @@ export class EventCard extends LitElement {
     }
     .card .scrim {
       /* 压暗/提亮纱罩，亮暗模式下均保证文字可读 */
-      background: color-mix(in oklch, var(--md-sys-color-surface-container) 82%, transparent);
+      background: color-mix(in oklch, var(--md-sys-color-surface-container-high) 82%, transparent);
     }
     .inner {
       position: relative;
@@ -89,9 +92,28 @@ export class EventCard extends LitElement {
       background: var(--md-sys-color-primary-container);
       color: var(--md-sys-color-on-primary-container);
     }
+    .symbol.today {
+      border-radius: var(--md-sys-shape-corner-large);
+      background: var(--md-sys-color-primary);
+      color: var(--md-sys-color-on-primary);
+    }
     .symbol.past {
       background: var(--md-sys-color-tertiary-container);
       color: var(--md-sys-color-on-tertiary-container);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .card {
+        transition: border-radius var(--m3-duration-fast-spatial, 320ms) var(--m3-spring-fast-spatial, var(--m3-easing-enter));
+      }
+      .symbol {
+        transition: border-radius var(--m3-duration-fast-spatial, 320ms) var(--m3-spring-fast-spatial, var(--m3-easing-enter));
+      }
+      .card:active {
+        border-radius: var(--md-sys-shape-corner-large);
+      }
+      .card:active .symbol {
+        border-radius: var(--md-sys-shape-corner-medium);
+      }
     }
     .name {
       display: flex;
@@ -256,9 +278,10 @@ export class EventCard extends LitElement {
           .filter(Boolean)
           .join(' ');
     const diff = computeDiff(ev, now, parseBoundary(getSettings().dayBoundary), 'day');
+    const isToday = diff.status === 'today' && diff.kind !== 'range';
     this.ariaName = this.accessibleName(dateLine, diff);
     return html`
-      <div class="card">
+      <div class="card ${isToday ? 'today' : ''}">
         ${isSafeBgImage(ev.bgImage)
           ? html`<div class="bg" style=${bgImageStyle(ev.bgImage)}></div>
               <div class="scrim"></div>`

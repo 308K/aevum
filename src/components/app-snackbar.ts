@@ -31,16 +31,18 @@ export class AppSnackbar extends LitElement {
       gap: 8px;
       min-width: 200px;
       max-width: min(480px, calc(100vw - 48px));
-      padding: 12px 12px 12px 20px;
-      border-radius: var(--md-sys-shape-corner-extra-small);
+      padding: 12px 14px 12px 20px;
+      border-radius: var(--md-sys-shape-corner-large);
       background: var(--md-sys-color-inverse-surface);
       color: var(--md-sys-color-inverse-on-surface);
-      box-shadow: 0 3px 8px color-mix(in oklch, var(--md-sys-color-shadow) 30%, transparent);
+      box-shadow: 0 4px 14px color-mix(in oklch, var(--md-sys-color-shadow) 26%, transparent);
       font-size: 0.875rem;
       line-height: 1.4;
       opacity: 0;
-      transform: translateY(12px) scale(0.96);
-      transition: opacity 0.22s ease, transform 0.22s ease;
+      transform: translateY(14px) scale(0.94);
+      transition:
+        opacity var(--m3-duration-fast-effects, 150ms) var(--m3-spring-fast-effects, ease),
+        transform var(--m3-duration-default-spatial, 420ms) var(--m3-spring-default-spatial, var(--m3-easing-enter));
     }
     .bar.show {
       opacity: 1;
@@ -65,7 +67,7 @@ export class AppSnackbar extends LitElement {
       color: inherit;
       cursor: pointer;
       pointer-events: auto;
-      transition: background 0.15s ease;
+      transition: background var(--m3-duration-fast-effects, 150ms) var(--m3-spring-fast-effects, ease);
     }
     .close:hover {
       background: color-mix(in oklch, currentColor 12%, transparent);

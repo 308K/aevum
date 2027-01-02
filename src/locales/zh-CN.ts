@@ -25,6 +25,7 @@ export const zhCN = {
   // 空状态
   emptyTitle: '还没有记录任何日子',
   emptyHint: '点击「添加事件」按钮，记录你的第一个重要日子',
+  actionShowAll: '查看全部',
 
   // 读屏描述
   ariaCardSummary: '{name}，目标日期{date}，{status}{days}天',
@@ -32,6 +33,9 @@ export const zhCN = {
   actionAddTag: '添加标签',
 
   // 表单
+  editSectionBasic: '基本信息',
+  editSectionTime: '时间与循环',
+  editSectionStyle: '标签与外观',
   fieldName: '事件名称',
   fieldNamePlaceholder: '如：高考、恋爱纪念日',
   fieldNameRequired: '请输入事件名称',
@@ -177,6 +181,10 @@ export const zhCN = {
   themeSystem: '跟随系统',
   themeLight: '亮色',
   themeDark: '暗色',
+  settingsColorScheme: '配色风格',
+  colorSchemeTonalSpot: '标准',
+  colorSchemeVibrant: '鲜明',
+  colorSchemeExpressive: '表现力',
   settingsSeedColor: '主题色',
   // 预设主题色可读名称（读屏用）
   colorViolet: '紫罗兰',

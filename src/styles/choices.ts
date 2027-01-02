@@ -1,7 +1,7 @@
 import { css } from 'lit';
 import '@material/web/ripple/ripple.js';
 
-/** 单选按钮组与可换行的多选标签共用选中态。 */
+/** 单选按钮组与可换行的多选标签共用选中态（M3 Expressive Connected Button Group）。 */
 export const choiceStyles = css`
   .choice {
     position: relative;
@@ -9,7 +9,7 @@ export const choiceStyles = css`
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
+    gap: 6px;
     min-height: 40px;
     padding: 0 16px;
     border: none;
@@ -25,15 +25,15 @@ export const choiceStyles = css`
     --md-ripple-pressed-color: currentColor;
   }
   .connected > .choice:first-child {
-    border-start-start-radius: 20px;
-    border-end-start-radius: 20px;
+    border-start-start-radius: var(--md-sys-shape-corner-large-increased, 20px);
+    border-end-start-radius: var(--md-sys-shape-corner-large-increased, 20px);
   }
   .connected > .choice:last-child {
-    border-start-end-radius: 20px;
-    border-end-end-radius: 20px;
+    border-start-end-radius: var(--md-sys-shape-corner-large-increased, 20px);
+    border-end-end-radius: var(--md-sys-shape-corner-large-increased, 20px);
   }
   .choice[aria-pressed="true"] {
-    border-radius: 20px;
+    border-radius: var(--md-sys-shape-corner-large-increased, 20px);
     background: var(--md-sys-color-primary);
     color: var(--md-sys-color-on-primary);
   }
@@ -52,7 +52,16 @@ export const choiceStyles = css`
   }
   @media (prefers-reduced-motion: no-preference) {
     .choice {
-      transition: border-radius 220ms var(--m3-easing-enter), background-color 150ms, color 150ms;
+      transition:
+        border-radius var(--m3-duration-fast-spatial, 320ms) var(--m3-spring-fast-spatial, var(--m3-easing-enter)),
+        background-color var(--m3-duration-fast-effects, 150ms) var(--m3-spring-fast-effects, ease),
+        color var(--m3-duration-fast-effects, 150ms) var(--m3-spring-fast-effects, ease);
+    }
+    .choice:active {
+      border-radius: var(--md-sys-shape-corner-medium);
+    }
+    .choice[aria-pressed="true"]:active {
+      border-radius: var(--md-sys-shape-corner-large);
     }
   }
 `;

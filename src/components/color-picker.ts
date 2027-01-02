@@ -85,26 +85,32 @@ export class ColorPicker extends LitElement {
       min-width: 28px;
       min-height: 28px;
       padding: 0;
-      border: 2px solid var(--md-sys-color-outline-variant);
+      border: 2px solid color-mix(in oklch, var(--md-sys-color-outline-variant) 75%, transparent);
       border-radius: 50%;
       cursor: pointer;
       background: var(--cp-color, #888);
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-      transition: transform 0.15s ease;
     }
-    .trigger:hover {
-      transform: scale(1.06);
-    }
-    .trigger:focus-visible {
+    .trigger[aria-expanded="true"] {
+      border-radius: var(--md-sys-shape-corner-medium);
       outline: 2px solid var(--md-sys-color-primary);
       outline-offset: 2px;
     }
-    @media (prefers-reduced-motion: reduce) {
+    .trigger:focus-visible {
+      outline: 3px solid var(--md-sys-color-primary);
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: no-preference) {
       .trigger {
-        transition: none;
+        transition:
+          border-radius var(--m3-duration-fast-spatial, 320ms) var(--m3-spring-fast-spatial, var(--m3-easing-enter)),
+          transform var(--m3-duration-fast-spatial, 320ms) var(--m3-spring-fast-spatial, var(--m3-easing-enter));
       }
       .trigger:hover {
-        transform: none;
+        transform: scale(1.06);
+      }
+      .trigger:active {
+        border-radius: var(--md-sys-shape-corner-medium);
+        transform: scale(0.95);
       }
     }
     .backdrop {
@@ -119,21 +125,23 @@ export class ColorPicker extends LitElement {
       inset: auto;
       margin: 0;
       z-index: 9999;
-      width: 264px;
-      padding: 14px;
+      width: 268px;
+      padding: 16px;
       display: flex;
       flex-direction: column;
       gap: 12px;
-      background: var(--md-sys-color-surface-container-high);
-      border: 1px solid var(--md-sys-color-outline-variant);
-      border-radius: var(--md-sys-shape-corner-large);
-      box-shadow: 0 10px 34px rgba(0, 0, 0, 0.4);
+      background: var(--md-sys-color-surface-container-highest);
+      border: none;
+      border-radius: var(--md-sys-shape-corner-extra-large);
+      box-shadow:
+        0 4px 12px color-mix(in oklch, var(--md-sys-color-shadow) 18%, transparent),
+        0 12px 32px color-mix(in oklch, var(--md-sys-color-shadow) 24%, transparent);
     }
     .sv {
       position: relative;
       width: 100%;
       height: 158px;
-      border-radius: var(--md-sys-shape-corner-small);
+      border-radius: var(--md-sys-shape-corner-medium);
       cursor: crosshair;
       touch-action: none;
     }
@@ -161,7 +169,7 @@ export class ColorPicker extends LitElement {
       height: 16px;
       border-radius: 50%;
       border: 2px solid #fff;
-      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 0 0 1px color-mix(in oklch, var(--md-sys-color-shadow) 45%, transparent);
       transform: translate(-50%, -50%);
       pointer-events: none;
     }
@@ -178,17 +186,18 @@ export class ColorPicker extends LitElement {
     .hex-input {
       flex: 1;
       min-width: 0;
-      padding: 9px 12px;
+      padding: 10px 12px;
       font: inherit;
       font-variant-numeric: tabular-nums;
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: var(--md-sys-color-on-surface);
-      background: var(--md-sys-color-surface);
+      background: var(--md-sys-color-surface-container-low);
       border: 1px solid var(--md-sys-color-outline);
-      border-radius: var(--md-sys-shape-corner-extra-small);
+      border-radius: var(--md-sys-shape-corner-medium);
     }
     .hex-input:focus {
+      border-color: var(--md-sys-color-primary);
       outline: 2px solid var(--md-sys-color-primary);
       outline-offset: 1px;
     }
@@ -201,14 +210,29 @@ export class ColorPicker extends LitElement {
       width: 100%;
       aspect-ratio: 1;
       padding: 0;
-      border: 2px solid transparent;
-      border-radius: var(--md-sys-shape-corner-small);
+      border: none;
+      border-radius: 50%;
       cursor: pointer;
       background: var(--c);
     }
     .pchip[selected] {
-      border-color: var(--md-sys-color-on-surface);
-      box-shadow: 0 0 0 2px color-mix(in oklch, var(--c) 50%, transparent);
+      border-radius: var(--md-sys-shape-corner-small);
+      outline: 2px solid var(--md-sys-color-on-surface);
+      outline-offset: 2px;
+    }
+    .pchip:focus-visible {
+      outline: 2px solid var(--md-sys-color-primary);
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .pchip {
+        transition:
+          border-radius var(--m3-duration-fast-spatial, 320ms) var(--m3-spring-fast-spatial, var(--m3-easing-enter)),
+          transform var(--m3-duration-fast-spatial, 320ms) var(--m3-spring-fast-spatial, var(--m3-easing-enter));
+      }
+      .pchip:hover {
+        transform: scale(1.1);
+      }
     }
   `;
 

@@ -1,9 +1,10 @@
 /**
  * 主页：事件列表（排序：置顶优先 → 日期升序）+ 空状态
  */
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, svg, css } from 'lit';
 import { customElement, state, query } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
+import '@material/web/button/filled-tonal-button.js';
 import { choiceStyles } from '../styles/choices.js';
 import { onTick } from '../tick.js';
 import { onSettingsChange } from '../store/settings.js';
@@ -12,6 +13,7 @@ import { getEvents, onEventsChange, sortedEvents } from '../store/events.js';
 import { getTags, onTagsChange, tagDisplay } from '../store/tags.js';
 import { onLocaleChange, t } from '../i18n.js';
 import { icon } from '../icons.js';
+import { navigateTo } from '../utils/router.js';
 import '../components/event-card.js';
 import '../components/event-detail.js';
 import type { EventDetail } from '../components/event-detail.js';
@@ -66,15 +68,24 @@ export class HomePage extends LitElement {
       color: var(--md-sys-color-on-surface-variant);
     }
     .empty .art {
-      width: 96px;
-      height: 96px;
-      border-radius: var(--md-sys-shape-corner-extra-large);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: color-mix(in oklch, var(--md-sys-color-primary-container) 60%, transparent);
+      position: relative;
+      width: 112px;
+      height: 112px;
+      display: grid;
+      place-items: center;
       color: var(--md-sys-color-on-primary-container);
       margin-bottom: 20px;
+    }
+    .empty .art-shape {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      fill: var(--md-sys-color-primary-container);
+    }
+    .empty .art-icon {
+      position: relative;
+      display: inline-flex;
     }
     .empty .title {
       font-size: 1.05rem;
@@ -84,6 +95,13 @@ export class HomePage extends LitElement {
     }
     .empty .hint {
       font-size: 0.85rem;
+    }
+    .empty .empty-cta {
+      margin-top: 20px;
+    }
+    .empty .btn-icon {
+      display: inline-flex;
+      align-items: center;
     }
   `;
 
@@ -176,9 +194,21 @@ export class HomePage extends LitElement {
       ${visible.length === 0
         ? html`
             <div class="empty">
-              <div class="art">${icon(filtering ? 'tag' : 'event', 44)}</div>
+              <div class="art">
+                ${svg`<svg class="art-shape" viewBox="0 0 100 100" aria-hidden="true">
+                  <path d="M50 6 C64 6 70 16 77 23 C84 30 94 36 94 50 C94 64 84 70 77 77 C70 84 64 94 50 94 C36 94 30 84 23 77 C16 70 6 64 6 50 C6 36 16 30 23 23 C30 16 36 6 50 6 Z"></path>
+                </svg>`}
+                <span class="art-icon">${icon(filtering ? 'tag' : 'event', 42)}</span>
+              </div>
               <div class="title">${filtering ? t('filterEmpty') : t('emptyTitle')}</div>
-              <div class="hint">${filtering ? '' : t('emptyHint')}</div>
+              ${filtering ? null : html`<div class="hint">${t('emptyHint')}</div>`}
+              ${filtering
+                ? html`<md-filled-tonal-button class="empty-cta" @click=${this.clearFilter}>
+                    <span class="btn-icon" slot="icon">${icon('all', 18)}</span>${t('actionShowAll')}
+                  </md-filled-tonal-button>`
+                : html`<md-filled-tonal-button class="empty-cta" @click=${() => navigateTo('#/edit')}>
+                    <span class="btn-icon" slot="icon">${icon('add', 18)}</span>${t('actionAdd')}
+                  </md-filled-tonal-button>`}
             </div>
           `
         : html`

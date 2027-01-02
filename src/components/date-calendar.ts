@@ -10,6 +10,7 @@
  *   邻月面板整体 inert（不进读屏树、不可聚焦、不参与命中测试）
  */
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
+import '@material/web/ripple/ripple.js';
 import { calendarStyles } from './date-calendar.styles.js';
 import { CalendarSwipe } from './calendar-swipe.js';
 import { calendarRows, firstDayOfWeek, type PanelData, type YearMonth } from '../utils/calendar-grid.js';
@@ -788,7 +789,7 @@ export class DateCalendar extends LitElement {
                 @click=${() => this.selectYear(y.key)}
                 @focus=${this.onYmCellFocus}
               >
-                ${y.display}
+                <md-ripple></md-ripple>${y.display}
               </button>
             `;
           })}
@@ -832,7 +833,7 @@ export class DateCalendar extends LitElement {
                 @click=${() => this.selectMonth(m.key)}
                 @focus=${this.onYmCellFocus}
               >
-                ${m.display}
+                <md-ripple></md-ripple>${m.display}
               </button>
             `;
           })}
@@ -850,7 +851,7 @@ export class DateCalendar extends LitElement {
         <div class="picker">
           <div class="header">
             <button class="nav" type="button" aria-label=${t('actionBack')} @click=${() => this.returnToDays()}>
-              ${icon('back', 20)}
+              <md-ripple></md-ripple>${icon('back', 20)}
             </button>
             <div class="title-group">
               <span class="title-btn active">${t('calSelectYear')}</span>
@@ -870,11 +871,11 @@ export class DateCalendar extends LitElement {
         <div class="picker">
           <div class="header">
             <button class="nav" type="button" aria-label=${t('actionBack')} @click=${() => this.returnToDays()}>
-              ${icon('back', 20)}
+              <md-ripple></md-ripple>${icon('back', 20)}
             </button>
             <div class="title-group">
               <button class="title-btn active" type="button" @click=${() => this.openYearView()} aria-label=${t('calSelectYear')}>
-                <span class="title-label">${yearLabel}</span>
+                <md-ripple></md-ripple><span class="title-label">${yearLabel}</span>
                 ${icon('arrowDropDown', 18)}
               </button>
             </div>
@@ -929,15 +930,15 @@ export class DateCalendar extends LitElement {
         <div class="header">
           <div class="title-group">
             <button class="title-btn" type="button" @click=${() => this.openMonthView()} aria-label=${t('calSelectMonth')} title=${t('calMonthViewHint')}>
-              <span class="title-label">${cur.label}</span>
+              <md-ripple></md-ripple><span class="title-label">${cur.label}</span>
               ${icon('arrowDropDown', 18)}
             </button>
           </div>
           <button class="nav" type="button" aria-label=${t('calPrevMonth')} aria-controls=${GRID_ID} @click=${() => this.stepMonth(-1)}>
-            ${icon('chevronLeft', 24)}
+            <md-ripple></md-ripple>${icon('chevronLeft', 24)}
           </button>
           <button class="nav" type="button" aria-label=${t('calNextMonth')} aria-controls=${GRID_ID} @click=${() => this.stepMonth(1)}>
-            ${icon('chevronRight', 24)}
+            <md-ripple></md-ripple>${icon('chevronRight', 24)}
           </button>
         </div>
 
@@ -1057,7 +1058,7 @@ export class DateCalendar extends LitElement {
         <div class="header">
           <div class="title-group">
             <button class="title-btn" type="button" @click=${() => this.openMonthView()} aria-label=${t('calSelectMonth')} title=${t('calMonthViewHint')}>
-              <span class="title-label">${curLabel}</span>
+              <md-ripple></md-ripple><span class="title-label">${curLabel}</span>
               ${icon('arrowDropDown', 18)}
             </button>
           </div>
@@ -1211,7 +1212,7 @@ export class DateCalendar extends LitElement {
       @focus=${previewActive ? () => { this.hoverIso = iso; } : nothing}
       @click=${!isDisabled && isCurrent ? () => this.pickDay(c.greg) : nothing}
     >
-      ${c.dayDisplay}
+      ${!isDisabled && isCurrent ? html`<md-ripple></md-ripple>` : nothing}${c.dayDisplay}
     </button>`;
   }
 }

@@ -86,6 +86,8 @@ export function sanitizeSettings(raw: unknown, navLocale = 'zh-CN'): AevumSettin
   if (locale) out.locale = locale;
   const themeMode = pickOne(r.themeMode, ['system', 'light', 'dark'] as const);
   if (themeMode) out.themeMode = themeMode;
+  const colorScheme = pickOne(r.colorScheme, ['tonalSpot', 'vibrant', 'expressive'] as const);
+  if (colorScheme) out.colorScheme = colorScheme;
   if (isValidHexColor(r.seedColor)) out.seedColor = r.seedColor;
   out.customThemes = sanitizeCustomThemes(r.customThemes);
   if (typeof r.gradientBg === 'boolean') out.gradientBg = r.gradientBg;

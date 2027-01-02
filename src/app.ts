@@ -57,13 +57,17 @@ export class AevumApp extends LitElement {
       position: sticky;
       top: 0;
       z-index: 10;
-      display: flex;
-      align-items: center;
-      gap: 8px;
       padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
       background: color-mix(in oklch, var(--md-sys-color-surface) 82%, transparent);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
+    }
+    .topbar-inner {
+      max-width: var(--app-max-width, 720px);
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
     .topbar .title {
       flex: 1;
@@ -102,12 +106,11 @@ export class AevumApp extends LitElement {
     .install-banner {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 14px;
       margin: 4px 0 12px;
-      padding: 12px 14px;
-      border-radius: var(--md-sys-shape-corner-medium);
-      background: color-mix(in oklch, var(--md-sys-color-primary-container) 78%, transparent);
-      border: 1px solid color-mix(in oklch, var(--md-sys-color-primary) 35%, transparent);
+      padding: 16px 20px;
+      border-radius: var(--md-sys-shape-corner-extra-large);
+      background: var(--md-sys-color-primary-container);
     }
     .install-banner .install-icon {
       flex: none;
@@ -124,7 +127,8 @@ export class AevumApp extends LitElement {
       color: var(--md-sys-color-on-primary-container);
     }
     .install-banner .install-sub {
-      font-size: 0.76rem;
+      font-size: 0.78rem;
+      line-height: 1.45;
       color: var(--md-sys-color-on-primary-container);
       opacity: 0.85;
       margin-top: 2px;
@@ -140,12 +144,11 @@ export class AevumApp extends LitElement {
     .update-banner {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 14px;
       margin: 4px 0 12px;
-      padding: 12px 14px;
-      border-radius: var(--md-sys-shape-corner-medium);
-      background: color-mix(in oklch, var(--md-sys-color-tertiary-container) 78%, transparent);
-      border: 1px solid color-mix(in oklch, var(--md-sys-color-tertiary) 35%, transparent);
+      padding: 16px 20px;
+      border-radius: var(--md-sys-shape-corner-extra-large);
+      background: var(--md-sys-color-tertiary-container);
     }
     .update-banner .update-icon {
       flex: none;
@@ -162,13 +165,16 @@ export class AevumApp extends LitElement {
       color: var(--md-sys-color-on-tertiary-container);
     }
     .update-banner .update-sub {
-      font-size: 0.76rem;
+      font-size: 0.78rem;
+      line-height: 1.45;
       color: var(--md-sys-color-on-tertiary-container);
       opacity: 0.85;
       margin-top: 2px;
     }
     .update-banner .update-btn {
       flex: none;
+      --md-filled-button-container-color: var(--md-sys-color-tertiary);
+      --md-filled-button-label-text-color: var(--md-sys-color-on-tertiary);
     }
     .update-banner .update-close {
       flex: none;
@@ -195,7 +201,24 @@ export class AevumApp extends LitElement {
       right: max(20px, calc(50vw - var(--app-max-width, 720px) / 2 + 20px));
       bottom: var(--app-fab-bottom, 24px);
       z-index: 20;
-      --md-fab-container-shape: var(--md-sys-shape-corner-large);
+      --md-fab-container-width: 60px;
+      --md-fab-container-height: 60px;
+      --md-fab-container-shape: var(--md-sys-shape-corner-large-increased, 20px);
+      --md-fab-primary-container-color: var(--md-sys-color-primary);
+      --md-fab-primary-icon-color: var(--md-sys-color-on-primary);
+      --md-fab-primary-hover-icon-color: var(--md-sys-color-on-primary);
+      --md-fab-primary-focus-icon-color: var(--md-sys-color-on-primary);
+      --md-fab-primary-pressed-icon-color: var(--md-sys-color-on-primary);
+      --md-fab-primary-hover-state-layer-color: var(--md-sys-color-on-primary);
+      --md-fab-primary-pressed-state-layer-color: var(--md-sys-color-on-primary);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .fab {
+        transition: transform var(--m3-duration-fast-spatial, 320ms) var(--m3-spring-fast-spatial, var(--m3-easing-enter));
+      }
+      .fab:active {
+        transform: scale(0.94);
+      }
     }
     .fab .fab-icon {
       display: inline-flex;
@@ -561,22 +584,24 @@ export class AevumApp extends LitElement {
     const isHome = this.route === 'home';
     return html`
       <header class="topbar">
-        ${!isHome
-          ? html`<md-icon-button @click=${this.goHome} aria-label=${t('actionBack')}>${icon('back')}</md-icon-button>`
-          : null}
-        <div class="title">
-          <h1>${this.pageTitle}</h1>
-          ${isHome ? html`<div class="subtitle">${t('appSubtitle')}</div>` : null}
-        </div>
-        <md-icon-button @click=${this.toggleTheme} aria-label=${t('settingsThemeMode')}>
-          ${icon(this.themeMode === 'dark' ? 'lightMode' : 'darkMode')}
-        </md-icon-button>
+        <div class="topbar-inner">
+          ${!isHome
+            ? html`<md-icon-button @click=${this.goHome} aria-label=${t('actionBack')}>${icon('back')}</md-icon-button>`
+            : null}
+          <div class="title">
+            <h1>${this.pageTitle}</h1>
+            ${isHome ? html`<div class="subtitle">${t('appSubtitle')}</div>` : null}
+          </div>
+          <md-icon-button @click=${this.toggleTheme} aria-label=${t('settingsThemeMode')}>
+            ${icon(this.themeMode === 'dark' ? 'lightMode' : 'darkMode')}
+          </md-icon-button>
           ${isHome
             ? html`<md-icon-button @click=${this.goShareImage} aria-label=${t('navShareImage')}>${icon('image')}</md-icon-button>`
             : null}
           ${isHome
             ? html`<md-icon-button @click=${this.goSettings} aria-label=${t('navSettings')}>${icon('settings')}</md-icon-button>`
             : null}
+        </div>
       </header>
 
       <main>
@@ -620,7 +645,7 @@ export class AevumApp extends LitElement {
       </main>
 
       ${isHome
-        ? html`<md-fab class="fab" aria-label=${t('actionAdd')} @click=${this.goEdit}>
+        ? html`<md-fab class="fab" variant="primary" aria-label=${t('actionAdd')} @click=${this.goEdit}>
             <span class="fab-icon" slot="icon">${icon('add')}</span>
           </md-fab>`
         : null}

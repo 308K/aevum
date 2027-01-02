@@ -4,6 +4,9 @@ node_modules/
 # 构建产物
 dist/
 
+# 测试覆盖率报告
+/coverage/
+
 # 本地工作区数据 / 记忆（不提交）
 .workbuddy/
 

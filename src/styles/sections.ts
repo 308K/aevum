@@ -68,10 +68,16 @@ export const sectionStyles = css`
   }
   @media (prefers-reduced-motion: no-preference) {
     .swatch {
-      transition: border-radius 180ms var(--m3-easing-enter), transform 150ms;
+      transition:
+        border-radius var(--m3-duration-fast-spatial, 320ms) var(--m3-spring-fast-spatial, var(--m3-easing-enter)),
+        transform var(--m3-duration-fast-spatial, 320ms) var(--m3-spring-fast-spatial, var(--m3-easing-enter));
     }
     .swatch:hover {
       transform: scale(1.06);
+    }
+    .swatch:active {
+      border-radius: var(--md-sys-shape-corner-medium);
+      transform: scale(0.95);
     }
   }
   @media (max-width: 560px) {
